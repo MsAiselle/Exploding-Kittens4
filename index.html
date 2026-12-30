@@ -1,0 +1,2831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exploding Kittens - The Review Game</title>
+
+  <!-- Google Fonts fallbacks + Cute Classroom Pairings -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Luckiest+Guy&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Firebase Compat SDK v10 (Safe online/offline fallback) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <style>
+    /* Declare Curse Casual for locally installed copies */
+    @font-face {
+      font-family: 'Curse Casual';
+      src: local('Curse Casual'), local('CurseCasual');
+      font-display: swap;
+    }
+
+    :root {
+      --font-display: 'Curse Casual', 'Luckiest Guy', 'Fredoka', cursive, sans-serif;
+      --font-body: 'Nunito', 'Fredoka', system-ui, sans-serif;
+      --font-scale: 1;
+      --bg-grad: linear-gradient(135deg, #fce7f3 0%, #dcfce7 50%, #e0f2fe 100%);
+      --accent: #ec4899;
+      --accent-dark: #be185d;
+    }
+
+    /* Seasonal Theme Gradients */
+    body[data-theme="spring"] {
+      --bg-grad: linear-gradient(135deg, #fce7f3 0%, #dcfce7 50%, #fef9c3 100%);
+      --accent: #f472b6;
+      --accent-dark: #db2777;
+    }
+    body[data-theme="summer"] {
+      --bg-grad: linear-gradient(135deg, #fef08a 0%, #bae6fd 55%, #fed7aa 100%);
+      --accent: #f59e0b;
+      --accent-dark: #d97706;
+    }
+    body[data-theme="autumn"] {
+      --bg-grad: linear-gradient(135deg, #ffedd5 0%, #fed7aa 45%, #fecaca 100%);
+      --accent: #ea580c;
+      --accent-dark: #c2410c;
+    }
+    body[data-theme="winter"] {
+      --bg-grad: linear-gradient(135deg, #e0f2fe 0%, #f1f5f9 50%, #ddd6fe 100%);
+      --accent: #0ea5e9;
+      --accent-dark: #0369a1;
+    }
+    body[data-theme="halloween"] {
+      --bg-grad: linear-gradient(135deg, #3b0764 0%, #581c87 45%, #9a3412 100%);
+      --accent: #f97316;
+      --accent-dark: #c2410c;
+    }
+    body[data-theme="christmas"] {
+      --bg-grad: linear-gradient(135deg, #7f1d1d 0%, #14532d 55%, #1e3a8a 100%);
+      --accent: #ef4444;
+      --accent-dark: #b91c1c;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      font-size: calc(16px * var(--font-scale));
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg-grad);
+      font-family: var(--font-body);
+      font-size: 1rem;
+      color: #18181b;
+      overflow-x: hidden;
+      transition: background 0.5s ease;
+    }
+
+    .font-display {
+      font-family: var(--font-display);
+      letter-spacing: 0.03em;
+    }
+
+    /* Background & Confetti Canvases */
+    #theme-canvas, #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #theme-canvas { z-index: 0; }
+    #confetti-canvas { z-index: 60; }
+
+    /* High-contrast Comic Panels & Buttons */
+    .comic-panel {
+      background: rgba(255, 255, 255, 0.95);
+      border: 4px solid #18181b;
+      border-radius: 1.5rem;
+      box-shadow: 0 8px 0 #18181b;
+      color: #18181b;
+    }
+
+    .comic-btn {
+      border: 3px solid #18181b;
+      box-shadow: 0 4px 0 #18181b;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+      cursor: pointer;
+      user-select: none;
+    }
+    .comic-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 0 #18181b;
+      filter: brightness(1.03);
+    }
+    .comic-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #18181b;
+    }
+    .comic-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Toggle Switch */
+    .toggle-pill {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 48px;
+      height: 26px;
+      border-radius: 9999px;
+      border: 2px solid #18181b;
+      background: #e4e4e7;
+      cursor: pointer;
+      transition: background 0.2s ease;
+      flex-shrink: 0;
+    }
+    .toggle-pill.active { background: #4ade80; }
+    .toggle-pill::after {
+      content: '';
+      position: absolute;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #ffffff;
+      border: 2px solid #18181b;
+      transition: transform 0.2s ease;
+    }
+    .toggle-pill.active::after { transform: translateX(22px); }
+
+    /* Standalone Homescreen Kitten Animations */
+    .kitten-unit {
+      cursor: pointer;
+      transition: filter 0.15s ease;
+      transform-origin: center bottom;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .kitten-unit:hover { filter: drop-shadow(0 8px 10px rgba(0,0,0,0.22)); }
+
+    @keyframes k-bounce {
+      0%, 100% { transform: translateY(0) rotate(-2deg); }
+      50% { transform: translateY(-10px) rotate(2deg); }
+    }
+    @keyframes k-wiggle {
+      0%, 100% { transform: rotate(-4deg) scale(1); }
+      50% { transform: rotate(4deg) scale(1.04); }
+    }
+    @keyframes k-hop {
+      0%, 100% { transform: translateY(0) scaleY(1); }
+      30% { transform: translateY(-14px) scaleY(1.06); }
+      60% { transform: translateY(0) scaleY(0.94); }
+    }
+    @keyframes k-rumble {
+      0%, 80%, 100% { transform: translate(0, 0) rotate(0deg); }
+      84% { transform: translate(-2px, -3px) rotate(-3deg); }
+      88% { transform: translate(2px, -2px) rotate(3deg); }
+      92% { transform: translate(-2px, 0) rotate(-2deg); }
+      96% { transform: translate(2px, -1px) rotate(2deg); }
+    }
+    @keyframes k-breathe {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05, 0.96); }
+    }
+    @keyframes k-jump-pop {
+      0% { transform: translateY(0) scale(1); }
+      40% { transform: translateY(-34px) scale(1.18) rotate(-8deg); }
+      75% { transform: translateY(-8px) scale(0.95) rotate(6deg); }
+      100% { transform: translateY(0) scale(1); }
+    }
+    @keyframes tail-wag {
+      0%, 100% { transform: rotate(-10deg); }
+      50% { transform: rotate(18deg); }
+    }
+    @keyframes eye-blink {
+      0%, 92%, 100% { transform: scaleY(1); }
+      96% { transform: scaleY(0.1); }
+    }
+
+    .anim-bounce { animation: k-bounce 2.2s ease-in-out infinite; }
+    .anim-wiggle { animation: k-wiggle 1.9s ease-in-out infinite; }
+    .anim-hop { animation: k-hop 2.4s ease-in-out infinite; }
+    .anim-rumble { animation: k-rumble 2.8s ease-in-out infinite; }
+    .anim-breathe { animation: k-breathe 2.6s ease-in-out infinite; }
+    .kitten-jumping { animation: k-jump-pop 0.55s cubic-bezier(0.28, 0.84, 0.42, 1) !important; }
+    .svg-tail { transform-origin: center bottom; animation: tail-wag 1.3s ease-in-out infinite; }
+    .svg-eye { transform-origin: center center; animation: eye-blink 3.8s infinite; }
+
+    /* Reward Card 3D Flip */
+    .card-scene { perspective: 1000px; }
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+      transform-style: preserve-3d;
+    }
+    .card-inner.is-flipped { transform: rotateY(180deg); }
+    .card-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      border-radius: 1.25rem;
+      border: 4px solid #18181b;
+      box-shadow: 0 8px 0 #18181b;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .card-front { transform: rotateY(180deg); background: #fff; }
+
+    /* Screen Shake for Bomb/Nuclear */
+    @keyframes screen-shake {
+      0%, 100% { transform: translate(0, 0); }
+      15% { transform: translate(-10px, 6px); }
+      30% { transform: translate(10px, -6px); }
+      45% { transform: translate(-8px, -4px); }
+      60% { transform: translate(8px, 4px); }
+      75% { transform: translate(-4px, 2px); }
+    }
+    .shake-explosion { animation: screen-shake 0.55s ease-in-out; }
+
+    @keyframes pop-in {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .pop-in { animation: pop-in 0.22s ease-out forwards; }
+
+    /* Floating Paw Burst on Kitten Click */
+    @keyframes float-up-fade {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(0.7); }
+      100% { opacity: 0; transform: translate(-50%, -48px) scale(1.3); }
+    }
+    .paw-burst {
+      position: fixed;
+      font-size: 1.6rem;
+      pointer-events: none;
+      z-index: 80;
+      animation: float-up-fade 0.7s ease-out forwards;
+    }
+
+    /* Visual Card History Chip */
+    .history-chip {
+      border: 2px solid #18181b;
+      box-shadow: 0 2px 0 #18181b;
+      border-radius: 0.75rem;
+      padding: 0.2rem 0.6rem;
+      font-weight: 800;
+      font-size: 0.85rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      animation: pop-in 0.2s ease forwards;
+    }
+  </style>
+</head>
+<body data-theme="spring" class="relative min-h-screen flex flex-col">
+
+  <!-- Animated Seasonal Background Canvas -->
+  <canvas id="theme-canvas"></canvas>
+  <!-- Confetti Overlay Canvas -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Main App Wrapper -->
+  <div id="app" class="relative z-10 flex flex-col min-h-screen w-full max-w-6xl mx-auto px-3 sm:px-5 py-3 gap-3">
+
+    <!-- Top Navigation Bar -->
+    <header class="comic-panel px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <button type="button" id="nav-home" onclick="goHome()" class="comic-btn bg-amber-300 px-3 py-1.5 rounded-xl font-extrabold text-sm flex items-center gap-1" title="Home">
+          🏠 <span class="hidden sm:inline">Home</span>
+        </button>
+        <button type="button" id="nav-setup" onclick="openSettings()" class="comic-btn bg-sky-200 px-3 py-1.5 rounded-xl font-extrabold text-sm flex items-center gap-1">
+          ⚙️ <span class="hidden sm:inline">Setup</span>
+        </button>
+        <button type="button" id="nav-questions" onclick="openQuestionManager()" class="comic-btn bg-emerald-200 px-3 py-1.5 rounded-xl font-extrabold text-sm flex items-center gap-1">
+          📚 <span class="hidden sm:inline">Questions</span>
+        </button>
+        <button type="button" id="nav-rules" onclick="openHowTo()" class="comic-btn bg-purple-200 px-3 py-1.5 rounded-xl font-extrabold text-sm flex items-center gap-1">
+          ❓ <span class="hidden sm:inline">Rules</span>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <!-- Theme Selector -->
+        <select id="theme-select" onchange="setTheme(this.value)" title="Seasonal Theme"
+          class="comic-btn bg-white px-2 py-1.5 rounded-xl font-extrabold text-xs sm:text-sm outline-none">
+          <option value="spring">🌸 Spring</option>
+          <option value="summer">☀️ Summer</option>
+          <option value="autumn">🍂 Autumn</option>
+          <option value="winter">❄️ Winter</option>
+          <option value="halloween">🎃 Halloween</option>
+          <option value="christmas">🎄 Christmas</option>
+        </select>
+
+        <!-- Text Enlarge Controls -->
+        <button type="button" onclick="changeFontScale(-0.1)" class="comic-btn bg-white px-2.5 py-1.5 rounded-xl font-extrabold text-xs sm:text-sm" title="Smaller Text">A-</button>
+        <button type="button" id="font-scale-indicator" onclick="resetFontScale()" class="comic-btn bg-amber-100 px-2 py-1.5 rounded-xl font-extrabold text-[11px] sm:text-xs" title="Reset Font Size to 100%">100%</button>
+        <button type="button" onclick="changeFontScale(0.1)" class="comic-btn bg-white px-2.5 py-1.5 rounded-xl font-extrabold text-xs sm:text-sm" title="Larger Text">A+</button>
+
+        <!-- Sound Toggle -->
+        <button type="button" id="btn-sound" onclick="toggleSound()" class="comic-btn bg-lime-300 px-2.5 py-1.5 rounded-xl font-extrabold text-xs sm:text-sm" title="Toggle Sound">🔊</button>
+
+        <!-- Fullscreen Toggle -->
+        <button type="button" onclick="toggleFullscreen()" class="comic-btn bg-zinc-900 text-amber-300 px-2.5 py-1.5 rounded-xl font-extrabold text-xs sm:text-sm" title="Fullscreen">⛶</button>
+      </div>
+    </header>
+
+    <!-- VIEW 1: HOMESCREEN -->
+    <main id="view-home" class="flex-1 flex flex-col items-center justify-center gap-5 py-4">
+      <div class="text-center flex flex-col items-center gap-2">
+        <span class="inline-block bg-amber-300 border-3 border-zinc-900 rounded-full px-4 py-1 font-extrabold text-xs sm:text-sm uppercase tracking-wider shadow-[0_3px_0_#18181b]">
+          Classroom Review Edition
+        </span>
+        <h1 class="font-display text-5xl sm:text-7xl md:text-8xl text-red-600 drop-shadow-[0_5px_0_#18181b] tracking-wide leading-none select-none"
+            style="-webkit-text-stroke: 3px #18181b;">
+          EXPLODING KITTENS
+        </h1>
+        <p class="font-extrabold text-base sm:text-lg bg-white/90 border-2 border-zinc-900 rounded-full px-4 py-1 shadow-[0_3px_0_#18181b]">
+          Pick a letter, answer the question, draw cards — don't explode!
+        </p>
+      </div>
+
+      <!-- 6 STANDALONE Animated Cartoon Kitten SVGs -->
+      <div class="w-full max-w-4xl grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-4 items-end justify-items-center py-2 px-2">
+        <!-- 1. Tabby Peek -->
+        <div class="kitten-unit anim-bounce w-24 h-24 sm:w-28 sm:h-28" onclick="pokeKitten(this, event)" title="Tabby Peek - Meow!">
+          <svg viewBox="0 0 120 120" class="w-full h-full overflow-visible">
+            <path class="svg-tail" d="M24 88 Q6 70 16 50" fill="none" stroke="#18181b" stroke-width="10" stroke-linecap="round"/>
+            <path class="svg-tail" d="M24 88 Q6 70 16 50" fill="none" stroke="#fb923c" stroke-width="5" stroke-linecap="round"/>
+            <path d="M28 54 L22 18 L52 36 Z" fill="#fb923c" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M92 54 L98 18 L68 36 Z" fill="#fb923c" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+            <ellipse cx="60" cy="70" rx="38" ry="34" fill="#fb923c" stroke="#18181b" stroke-width="5"/>
+            <path d="M52 38 L52 50 M60 36 L60 52 M68 38 L68 50" stroke="#c2410c" stroke-width="4" stroke-linecap="round"/>
+            <g class="svg-eye">
+              <circle cx="44" cy="66" r="8" fill="#fff" stroke="#18181b" stroke-width="3.5"/>
+              <circle cx="46" cy="66" r="4" fill="#18181b"/>
+              <circle cx="76" cy="66" r="8" fill="#fff" stroke="#18181b" stroke-width="3.5"/>
+              <circle cx="74" cy="66" r="4" fill="#18181b"/>
+            </g>
+            <path d="M56 76 L64 76 L60 81 Z" fill="#f43f5e" stroke="#18181b" stroke-width="2"/>
+            <path d="M50 84 Q60 92 70 84" fill="none" stroke="#18181b" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="88" cy="86" r="10" fill="#fed7aa" stroke="#18181b" stroke-width="4"/>
+          </svg>
+        </div>
+
+        <!-- 2. Chubby Black Cat -->
+        <div class="kitten-unit anim-wiggle w-24 h-24 sm:w-28 sm:h-28" style="animation-delay:0.2s" onclick="pokeKitten(this, event)" title="Chubby Black Cat - Meow!">
+          <svg viewBox="0 0 120 120" class="w-full h-full overflow-visible">
+            <path class="svg-tail" d="M90 88 Q112 76 104 48" fill="none" stroke="#18181b" stroke-width="11" stroke-linecap="round"/>
+            <path d="M26 58 L20 20 L50 38 Z" fill="#27272a" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M94 58 L100 20 L70 38 Z" fill="#27272a" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M22 86 Q22 36 60 36 Q98 36 98 86 Q98 106 60 106 Q22 106 22 86 Z" fill="#27272a" stroke="#18181b" stroke-width="5"/>
+            <g class="svg-eye">
+              <circle cx="43" cy="64" r="11" fill="#fff" stroke="#18181b" stroke-width="3.5"/>
+              <circle cx="45" cy="63" r="5" fill="#18181b"/>
+              <circle cx="47" cy="61" r="2" fill="#fff"/>
+              <circle cx="77" cy="64" r="11" fill="#fff" stroke="#18181b" stroke-width="3.5"/>
+              <circle cx="75" cy="63" r="5" fill="#18181b"/>
+              <circle cx="77" cy="61" r="2" fill="#fff"/>
+            </g>
+            <path d="M55 77 L65 77 L60 83 Z" fill="#f472b6"/>
+            <path d="M51 87 Q60 95 69 87" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        </div>
+
+        <!-- 3. Tacocat -->
+        <div class="kitten-unit anim-hop w-24 h-24 sm:w-28 sm:h-28" style="animation-delay:0.4s" onclick="pokeKitten(this, event)" title="Tacocat - Meow!">
+          <svg viewBox="0 0 120 120" class="w-full h-full overflow-visible">
+            <path d="M20 82 Q24 38 60 38 Q96 38 100 82 Z" fill="#84cc16" stroke="#18181b" stroke-width="4"/>
+            <path d="M24 82 Q30 50 60 50 Q90 50 96 82 Z" fill="#ef4444" stroke="#18181b" stroke-width="3"/>
+            <path d="M12 88 Q12 42 60 42 Q108 42 108 88 Z" fill="#facc15" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M36 46 L34 26 L52 40 Z" fill="#facc15" stroke="#18181b" stroke-width="4.5" stroke-linejoin="round"/>
+            <path d="M84 46 L86 26 L68 40 Z" fill="#facc15" stroke="#18181b" stroke-width="4.5" stroke-linejoin="round"/>
+            <g class="svg-eye">
+              <circle cx="46" cy="68" r="6" fill="#18181b"/>
+              <circle cx="48" cy="66" r="2" fill="#fff"/>
+              <circle cx="74" cy="68" r="6" fill="#18181b"/>
+              <circle cx="76" cy="66" r="2" fill="#fff"/>
+            </g>
+            <path d="M53 76 Q60 84 67 76" fill="none" stroke="#18181b" stroke-width="3.5" stroke-linecap="round"/>
+            <line x1="28" y1="88" x2="28" y2="100" stroke="#18181b" stroke-width="6" stroke-linecap="round"/>
+            <line x1="92" y1="88" x2="92" y2="100" stroke="#18181b" stroke-width="6" stroke-linecap="round"/>
+          </svg>
+        </div>
+
+        <!-- 4. Avocadokat -->
+        <div class="kitten-unit anim-bounce w-24 h-24 sm:w-28 sm:h-28" style="animation-delay:0.6s" onclick="pokeKitten(this, event)" title="Avocadokat - Meow!">
+          <svg viewBox="0 0 120 120" class="w-full h-full overflow-visible">
+            <path d="M40 34 L38 14 L56 28 Z" fill="#4d7c0f" stroke="#18181b" stroke-width="4.5" stroke-linejoin="round"/>
+            <path d="M80 34 L82 14 L64 28 Z" fill="#4d7c0f" stroke="#18181b" stroke-width="4.5" stroke-linejoin="round"/>
+            <path d="M60 22 C84 22 98 62 92 86 C86 106 34 106 28 86 C22 62 36 22 60 22 Z" fill="#65a30d" stroke="#18181b" stroke-width="5"/>
+            <path d="M60 30 C78 30 88 64 84 82 C79 98 41 98 36 82 C32 64 42 30 60 30 Z" fill="#d9f99d" stroke="#18181b" stroke-width="3"/>
+            <circle cx="60" cy="78" r="16" fill="#92400e" stroke="#18181b" stroke-width="4"/>
+            <ellipse cx="55" cy="72" rx="4" ry="2.5" fill="#d97706" transform="rotate(-25 55 72)"/>
+            <g class="svg-eye">
+              <circle cx="49" cy="48" r="5" fill="#18181b"/>
+              <circle cx="51" cy="46" r="1.8" fill="#fff"/>
+              <circle cx="71" cy="48" r="5" fill="#18181b"/>
+              <circle cx="73" cy="46" r="1.8" fill="#fff"/>
+            </g>
+            <path d="M55 54 Q60 60 65 54" fill="none" stroke="#18181b" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        </div>
+
+        <!-- 5. Chaos Fire Kitten -->
+        <div class="kitten-unit anim-rumble w-24 h-24 sm:w-28 sm:h-28" style="animation-delay:0.1s" onclick="pokeKitten(this, event)" title="Chaos Fire Kitten - BOOM!">
+          <svg viewBox="0 0 120 120" class="w-full h-full overflow-visible">
+            <path d="M60 12 Q78 26 70 46 Q94 34 86 64 Q102 72 86 98 L34 98 Q18 72 34 64 Q26 34 50 46 Q42 26 60 12 Z" fill="#f97316" stroke="#18181b" stroke-width="4.5" stroke-linejoin="round"/>
+            <path d="M36 58 L32 32 L54 48 Z" fill="#18181b" stroke="#18181b" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M84 58 L88 32 L66 48 Z" fill="#18181b" stroke="#18181b" stroke-width="4" stroke-linejoin="round"/>
+            <ellipse cx="60" cy="76" rx="30" ry="26" fill="#18181b"/>
+            <g class="svg-eye">
+              <circle cx="46" cy="72" r="9" fill="#fde047" stroke="#f97316" stroke-width="2"/>
+              <circle cx="46" cy="72" r="3" fill="#dc2626"/>
+              <circle cx="74" cy="72" r="9" fill="#fde047" stroke="#f97316" stroke-width="2"/>
+              <circle cx="74" cy="72" r="3" fill="#dc2626"/>
+            </g>
+            <path d="M48 87 Q60 94 72 87" fill="none" stroke="#fde047" stroke-width="3.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+
+        <!-- 6. Sleepy Cream Kitten -->
+        <div class="kitten-unit anim-breathe w-24 h-24 sm:w-28 sm:h-28" style="animation-delay:0.8s" onclick="pokeKitten(this, event)" title="Sleepy Cream Kitten - Purr!">
+          <svg viewBox="0 0 120 120" class="w-full h-full overflow-visible">
+            <path d="M28 58 L22 24 L50 40 Z" fill="#fef3c7" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+            <path d="M92 58 L98 24 L70 40 Z" fill="#fef3c7" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+            <ellipse cx="60" cy="74" rx="40" ry="30" fill="#fef3c7" stroke="#18181b" stroke-width="5"/>
+            <path d="M38 70 Q46 76 54 70" fill="none" stroke="#18181b" stroke-width="4" stroke-linecap="round"/>
+            <path d="M66 70 Q74 76 82 70" fill="none" stroke="#18181b" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="38" cy="80" r="5" fill="#fda4af"/>
+            <circle cx="82" cy="80" r="5" fill="#fda4af"/>
+            <path d="M55 82 Q60 87 65 82" fill="none" stroke="#18181b" stroke-width="3.5" stroke-linecap="round"/>
+            <text x="86" y="34" font-family="Nunito, sans-serif" font-weight="900" font-size="18" fill="#18181b">zZ</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Current Game Summary Pill -->
+      <div class="comic-panel px-5 py-2.5 flex flex-wrap items-center justify-center gap-4 text-sm sm:text-base font-extrabold">
+        <span>👥 Teams: <b id="home-summary-teams" class="text-rose-600">4</b></span>
+        <span>🔄 Rounds: <b id="home-summary-rounds" class="text-sky-600">10</b></span>
+        <span>🎮 Mode: <b id="home-summary-mode" class="text-emerald-600">Multiple Choice</b></span>
+        <span>📝 Items: <b id="home-summary-qcount" class="text-purple-600">0</b></span>
+      </div>
+
+      <!-- Big Play Buttons -->
+      <div class="flex flex-wrap items-center justify-center gap-4">
+        <button type="button" id="btn-play-game" onclick="startGame()" class="comic-btn bg-lime-400 hover:bg-lime-300 px-10 py-4 rounded-2xl font-display text-3xl sm:text-4xl text-zinc-900">
+          ▶ PLAY GAME
+        </button>
+        <button type="button" onclick="openSettings()" class="comic-btn bg-amber-300 hover:bg-amber-200 px-6 py-4 rounded-2xl font-display text-2xl sm:text-3xl text-zinc-900">
+          ⚙️ SETUP
+        </button>
+      </div>
+    </main>
+
+    <!-- VIEW 2: LETTER BOARD & SCOREBOARD -->
+    <section id="view-grid" class="hidden flex-1 flex flex-col gap-3">
+      <!-- Scoreboard -->
+      <div id="scoreboard" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5"></div>
+
+      <!-- Turn & Round Header -->
+      <div class="comic-panel px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 font-extrabold text-base sm:text-lg">
+          <span>Active Turn:</span>
+          <span id="grid-active-team" class="bg-amber-300 border-2 border-zinc-900 rounded-full px-3 py-0.5">Team 1</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="round-badge" class="bg-sky-200 border-2 border-zinc-900 rounded-full px-3 py-0.5 font-extrabold text-sm">Round 1 / 10</span>
+          <button type="button" onclick="endGameNow()" class="comic-btn bg-rose-300 px-3 py-1 rounded-xl font-extrabold text-xs sm:text-sm">🏁 End Game</button>
+        </div>
+      </div>
+
+      <!-- A-Z Letter Grid -->
+      <div class="comic-panel p-4 flex-1 flex flex-col items-center justify-center">
+        <div id="letter-grid" class="grid grid-cols-5 sm:grid-cols-7 md:grid-cols-9 gap-2.5 sm:gap-3 w-full"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: QUESTION SCREEN -->
+    <section id="view-question" class="hidden flex-1 flex flex-col items-center justify-center py-2">
+      <div class="comic-panel w-full max-w-4xl p-5 sm:p-7 flex flex-col gap-4 pop-in">
+        <!-- Header -->
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b-4 border-zinc-900 pb-3">
+          <div class="flex items-center gap-2.5">
+            <span id="q-letter-badge" class="bg-amber-300 border-3 border-zinc-900 rounded-xl w-11 h-11 flex items-center justify-center font-display text-2xl shadow-[0_3px_0_#18181b]">A</span>
+            <span id="q-team-label" class="font-extrabold text-lg sm:text-xl bg-zinc-900 text-white px-4 py-1 rounded-full">Team 1</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Built-in Countdown Timer -->
+            <div id="q-timer-wrap" class="hidden flex items-center gap-1.5 bg-zinc-900 text-amber-300 border-2 border-black rounded-xl px-2.5 py-1">
+              <span id="q-timer-display" class="font-extrabold text-lg min-w-[2.6rem] text-center">15s</span>
+              <button type="button" onclick="toggleTimer()" id="q-timer-toggle" class="bg-amber-400 text-zinc-900 px-2 py-0.5 rounded-lg text-xs font-extrabold">Start</button>
+              <button type="button" onclick="resetTimer()" class="bg-zinc-700 text-white px-2 py-0.5 rounded-lg text-xs font-bold" title="Reset">↺</button>
+            </div>
+            <span id="q-mode-pill" class="bg-sky-200 border-2 border-zinc-900 px-3 py-1 rounded-full text-xs sm:text-sm font-extrabold">Multiple Choice</span>
+          </div>
+        </div>
+
+        <!-- Question Text + Speaker Button -->
+        <div class="flex flex-col items-center text-center gap-4 py-1">
+          <div class="w-full bg-red-600 border-4 border-zinc-900 rounded-2xl px-5 py-5 shadow-[0_5px_0_#18181b] flex items-center justify-center gap-3">
+            <div id="q-text" class="font-extrabold text-2xl sm:text-4xl text-white leading-snug drop-shadow-[2px_2px_0_#000]">
+              Question goes here
+            </div>
+            <button type="button" id="q-speak-btn" onclick="speakCurrentQuestion()" title="Read Aloud"
+              class="hidden comic-btn bg-amber-300 text-zinc-900 w-11 h-11 rounded-xl text-xl flex items-center justify-center shrink-0">
+              🔊
+            </button>
+          </div>
+          <img id="q-image" src="" alt="Question visual" class="hidden max-h-60 w-auto rounded-2xl border-4 border-zinc-900 shadow-md object-contain bg-white" />
+        </div>
+
+        <!-- Multiple Choice Container -->
+        <div id="q-mc-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+
+        <!-- Reading Mode Container -->
+        <div id="q-reading-container" class="hidden flex flex-col items-center gap-4">
+          <div id="q-answer-reveal" class="hidden w-full bg-amber-100 border-3 border-zinc-900 rounded-2xl p-4 text-center flex flex-col items-center gap-2">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-amber-800">Answer / Meaning</div>
+            <div id="q-answer-text" class="font-extrabold text-xl sm:text-2xl text-zinc-900"></div>
+            <img id="q-answer-image" src="" alt="Answer visual" class="hidden max-h-52 w-auto rounded-xl border-3 border-zinc-900 object-contain bg-white" />
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <button type="button" onclick="toggleReadingAnswer()" class="comic-btn bg-amber-300 px-5 py-3 rounded-2xl font-extrabold text-lg">👁 Show / Hide Answer</button>
+            <button type="button" onclick="handleQuestionResult(true)" class="comic-btn bg-emerald-400 px-7 py-3 rounded-2xl font-extrabold text-xl">✅ Correct!</button>
+            <button type="button" onclick="handleQuestionResult(false)" class="comic-btn bg-rose-400 px-7 py-3 rounded-2xl font-extrabold text-xl">❌ Incorrect</button>
+          </div>
+        </div>
+
+        <!-- MC Feedback -->
+        <div id="q-feedback" class="hidden rounded-2xl border-3 border-zinc-900 p-4 text-center flex flex-col items-center gap-3">
+          <div id="q-feedback-text" class="font-extrabold text-xl sm:text-2xl"></div>
+          <img id="q-mc-answer-image" src="" alt="Answer visual" class="hidden max-h-48 w-auto rounded-xl border-3 border-zinc-900 object-contain bg-white" />
+          <button type="button" id="q-feedback-btn" class="comic-btn bg-zinc-900 text-amber-300 px-7 py-2.5 rounded-xl font-extrabold text-lg">Continue</button>
+        </div>
+
+        <div id="q-shortcut-hint" class="hidden text-center text-xs font-bold text-zinc-500">
+          ⌨ Shortcuts: <b>1–4</b> Answer • <b>Enter</b> Reveal Answer • <b>T</b> Timer
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: REWARD CARD GAME -->
+    <section id="view-reward" class="hidden flex-1 flex flex-col items-center justify-center py-2">
+      <div class="comic-panel w-full max-w-2xl p-5 sm:p-7 flex flex-col items-center gap-4 pop-in">
+        <div class="flex flex-wrap items-center justify-between w-full gap-2 border-b-4 border-zinc-900 pb-3">
+          <span class="font-extrabold text-lg sm:text-xl">🎁 Reward Turn: <b id="reward-team-name" class="text-rose-600">Team 1</b></span>
+          <span class="bg-amber-300 border-3 border-zinc-900 rounded-full px-4 py-1 font-extrabold text-lg shadow-[0_3px_0_#18181b]">
+            Turn Points: <b id="reward-turn-points">0</b>
+          </span>
+        </div>
+
+        <!-- 3D Flip Card -->
+        <div class="card-scene w-52 h-72 sm:w-60 sm:h-80">
+          <div id="reward-card-inner" class="card-inner">
+            <!-- Card Back -->
+            <div class="card-face bg-gradient-to-br from-red-700 via-red-600 to-orange-500 text-white p-4 text-center">
+              <div class="font-display text-3xl sm:text-4xl drop-shadow-[0_3px_0_#000] leading-tight">EXPLODING<br/>KITTENS</div>
+              <div class="text-5xl my-3">🐾</div>
+              <div class="text-xs font-extrabold uppercase tracking-widest bg-black/40 px-3 py-1 rounded-full">Click Draw Below!</div>
+            </div>
+            <!-- Card Front (Cartoon Kitten SVGs with icons) -->
+            <div id="reward-card-front" class="card-face card-front p-2 bg-white">
+              <div id="reward-card-svg" class="w-full h-full flex flex-col items-center justify-between p-2 rounded-xl border-4 border-zinc-900 text-center"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3 w-full">
+          <button type="button" id="btn-draw-card" onclick="drawCard()" class="comic-btn bg-amber-400 px-7 py-3 rounded-2xl font-display text-2xl">🃏 DRAW CARD</button>
+          <button type="button" id="btn-bank-points" onclick="bankPoints()" disabled class="comic-btn bg-lime-400 px-7 py-3 rounded-2xl font-display text-2xl">💰 KEEP POINTS</button>
+        </div>
+
+        <p class="text-xs sm:text-sm font-bold text-zinc-600 text-center">
+          <b>BOMB!</b> = 0 turn pts • <b>NUCLEAR!</b> = ALL teams lose all pts • <b>RARE</b> = +5 pts OR flip!
+        </p>
+
+        <!-- Visual Card History -->
+        <div id="reward-history-wrap" class="hidden w-full bg-zinc-100 border-3 border-zinc-900 rounded-2xl p-3 flex flex-col items-center gap-2">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-600">Cards Drawn This Turn</div>
+          <div id="reward-history-list" class="flex flex-wrap items-center justify-center gap-2 min-h-[1.75rem]">
+            <span class="text-xs font-bold text-zinc-400">No cards drawn yet</span>
+          </div>
+        </div>
+
+        <div id="r-shortcut-hint" class="hidden text-center text-xs font-bold text-zinc-500">
+          ⌨ Shortcuts: <b>Space</b> Draw Card • <b>R</b> Keep Points
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- MODAL OVERLAY (Fullscreen-safe, NO browser alert/confirm) -->
+  <div id="modal-overlay" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+
+    <!-- Notice / Alert Modal -->
+    <div id="modal-notice" class="hidden comic-panel w-full max-w-md p-6 text-center flex flex-col items-center gap-4 pop-in">
+      <div id="notice-emoji" class="text-5xl">📢</div>
+      <h3 id="notice-title" class="font-display text-3xl text-zinc-900">Notice</h3>
+      <p id="notice-body" class="font-bold text-base sm:text-lg text-zinc-700"></p>
+      <div id="notice-actions" class="flex flex-wrap items-center justify-center gap-3 w-full"></div>
+    </div>
+
+    <!-- Rare Card Choice Modal -->
+    <div id="modal-rare" class="hidden comic-panel w-full max-w-md p-6 text-center flex flex-col items-center gap-4 pop-in">
+      <div class="text-5xl">✨</div>
+      <h3 class="font-display text-3xl text-purple-700">RARE MYSTERY CARD!</h3>
+      <p class="font-bold text-base text-zinc-700">
+        Take <b>+5 safe points</b> right now, OR <b>Reveal It</b> to flip into either <b>LOSE ALL POINTS!</b> (only your team) or <b>CHANGE POINTS!</b> (swap with another team)!
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-3 w-full">
+        <button type="button" onclick="takeRareSafePoints()" class="comic-btn bg-lime-400 px-5 py-3 rounded-2xl font-extrabold text-lg">💰 Get +5 Points</button>
+        <button type="button" onclick="revealRareCard()" class="comic-btn bg-purple-400 px-5 py-3 rounded-2xl font-extrabold text-lg">🔮 Reveal It!</button>
+      </div>
+    </div>
+
+    <!-- Swap Points Team Picker -->
+    <div id="modal-swap" class="hidden comic-panel w-full max-w-md p-6 text-center flex flex-col items-center gap-4 pop-in">
+      <div class="text-5xl">🔄</div>
+      <h3 class="font-display text-3xl text-orange-600">CHANGE POINTS!</h3>
+      <p class="font-bold text-zinc-700">Choose a team to swap scores with:</p>
+      <div id="swap-teams-list" class="grid grid-cols-1 gap-2.5 w-full"></div>
+    </div>
+
+    <!-- Setup / Settings Modal -->
+    <div id="modal-settings" class="hidden comic-panel w-full max-w-3xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 flex flex-col gap-4 pop-in">
+      <div class="flex items-center justify-between border-b-4 border-zinc-900 pb-3">
+        <h3 class="font-display text-3xl">⚙️ GAME SETUP</h3>
+        <button type="button" onclick="closeModal()" class="comic-btn bg-rose-300 w-9 h-9 rounded-xl font-extrabold">✕</button>
+      </div>
+
+      <!-- Teams & Editable Names -->
+      <div class="bg-amber-50 border-3 border-zinc-900 rounded-2xl p-4 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-extrabold text-lg">👥 Teams (2–6)</span>
+          <div class="flex gap-1.5" id="team-count-btns"></div>
+        </div>
+        <div id="team-names-inputs" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+      </div>
+
+      <!-- Rounds & Mode -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="bg-sky-50 border-3 border-zinc-900 rounded-2xl p-4 flex flex-col gap-2">
+          <span class="font-extrabold text-lg">🔄 Rounds</span>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="setRounds(5, false)" class="round-btn comic-btn bg-white px-3 py-1 rounded-xl font-bold text-sm">5</button>
+            <button type="button" onclick="setRounds(10, false)" class="round-btn comic-btn bg-amber-300 px-3 py-1 rounded-xl font-bold text-sm">10</button>
+            <button type="button" onclick="setRounds(15, false)" class="round-btn comic-btn bg-white px-3 py-1 rounded-xl font-bold text-sm">15</button>
+            <button type="button" onclick="setRounds(20, false)" class="round-btn comic-btn bg-white px-3 py-1 rounded-xl font-bold text-sm">20</button>
+            <button type="button" onclick="setRounds(999, true)" class="round-btn comic-btn bg-white px-3 py-1 rounded-xl font-bold text-sm">∞ Unlimited</button>
+          </div>
+        </div>
+        <div class="bg-emerald-50 border-3 border-zinc-900 rounded-2xl p-4 flex flex-col gap-2">
+          <span class="font-extrabold text-lg">🎮 Activity Mode</span>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="mode-btn-mc" onclick="setActivityMode('mc')" class="comic-btn bg-sky-200 p-2.5 rounded-xl font-extrabold text-sm">Multiple Choice</button>
+            <button type="button" id="mode-btn-reading" onclick="setActivityMode('reading')" class="comic-btn bg-white p-2.5 rounded-xl font-extrabold text-sm">Reading Mode</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Local Font File Loader (Curse Casual) -->
+      <div class="bg-purple-50 border-3 border-zinc-900 rounded-2xl p-4 flex flex-col gap-2">
+        <span class="font-extrabold text-lg">🔤 Custom Font ("Curse Casual")</span>
+        <p class="text-xs sm:text-sm font-bold text-zinc-700">Automatically uses locally installed Curse Casual (or Luckiest Guy / Fredoka fallback). Load your font file below if needed:</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="comic-btn bg-purple-300 px-4 py-1.5 rounded-xl font-extrabold text-sm cursor-pointer">
+            📁 Load Font File
+            <input type="file" accept=".ttf,.otf,.woff,.woff2" onchange="handleCustomFontUpload(event)" class="hidden" />
+          </label>
+          <span id="custom-font-status" class="text-xs font-bold text-zinc-600">Using local font or fallback</span>
+        </div>
+      </div>
+
+      <!-- Toggleable Options -->
+      <div class="bg-zinc-50 border-3 border-zinc-900 rounded-2xl p-4 flex flex-col gap-2.5">
+        <span class="font-extrabold text-lg">🎛 Optional Classroom Controls</span>
+
+        <!-- Shuffle Questions Toggle -->
+        <div class="bg-white border-2 border-zinc-900 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold text-sm sm:text-base">🔀 Shuffle Questions</div>
+            <div class="text-xs font-bold text-zinc-600">Randomize the order of questions when starting a game</div>
+          </div>
+          <button type="button" id="toggle-shuffle-questions" onclick="toggleFeature('shuffleQuestions')" class="toggle-pill"></button>
+        </div>
+
+        <!-- Shuffle Answers Toggle -->
+        <div class="bg-white border-2 border-zinc-900 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold text-sm sm:text-base">🔀 Shuffle Answers</div>
+            <div class="text-xs font-bold text-zinc-600">Randomize the order of Multiple Choice options (A–D)</div>
+          </div>
+          <button type="button" id="toggle-shuffle-answers" onclick="toggleFeature('shuffleAnswers')" class="toggle-pill"></button>
+        </div>
+
+        <!-- Include Nuclear Card Toggle -->
+        <div class="bg-white border-2 border-zinc-900 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold text-sm sm:text-base">☢️ Include Nuclear Card</div>
+            <div class="text-xs font-bold text-zinc-600">When off, Nuclear cards are completely excluded from the deck</div>
+          </div>
+          <button type="button" id="toggle-nuclear" onclick="toggleFeature('enableNuclear')" class="toggle-pill"></button>
+        </div>
+
+        <!-- Custom Deck Odds Slider -->
+        <div class="bg-white border-2 border-zinc-900 rounded-xl p-3 flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="font-extrabold text-sm sm:text-base">🎲 Custom Deck Odds</div>
+              <div class="text-xs font-bold text-zinc-600">Fine-tune Points, Bomb, Nuclear & Rare card chances</div>
+            </div>
+            <button type="button" id="toggle-deck-odds" onclick="toggleFeature('deckOddsEnabled')" class="toggle-pill"></button>
+          </div>
+          <div id="deck-odds-controls" class="hidden pt-2 border-t border-zinc-200 flex flex-col gap-2.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs font-extrabold text-zinc-600 mr-1">Presets:</span>
+              <button type="button" onclick="applyDeckPreset('chill')" class="deck-preset-btn comic-btn bg-emerald-100 px-2.5 py-1 rounded-lg text-xs font-extrabold">😌 Chill</button>
+              <button type="button" onclick="applyDeckPreset('balanced')" class="deck-preset-btn comic-btn bg-amber-300 px-2.5 py-1 rounded-lg text-xs font-extrabold">⚖️ Balanced</button>
+              <button type="button" onclick="applyDeckPreset('spicy')" class="deck-preset-btn comic-btn bg-orange-200 px-2.5 py-1 rounded-lg text-xs font-extrabold">🌶️ Spicy</button>
+              <button type="button" onclick="applyDeckPreset('chaos')" class="deck-preset-btn comic-btn bg-rose-200 px-2.5 py-1 rounded-lg text-xs font-extrabold">💥 Chaos</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div class="bg-emerald-50 border border-zinc-300 rounded-lg p-2 flex flex-col gap-1">
+                <div class="flex justify-between text-xs font-extrabold">
+                  <span class="text-emerald-800">Safe Points (+1 to +5)</span>
+                  <span id="odds-val-points" class="text-emerald-700">75</span>
+                </div>
+                <input id="odds-slider-points" type="range" min="20" max="100" step="1" value="75" oninput="setDeckWeight('oddsPoints', this.value)" class="w-full accent-emerald-600 cursor-pointer" />
+              </div>
+              <div class="bg-zinc-100 border border-zinc-300 rounded-lg p-2 flex flex-col gap-1">
+                <div class="flex justify-between text-xs font-extrabold">
+                  <span class="text-zinc-800">💣 Bomb Card</span>
+                  <span id="odds-val-bomb" class="text-zinc-700">12</span>
+                </div>
+                <input id="odds-slider-bomb" type="range" min="0" max="40" step="1" value="12" oninput="setDeckWeight('oddsBomb', this.value)" class="w-full accent-zinc-800 cursor-pointer" />
+              </div>
+              <div id="odds-nuclear-wrap" class="bg-red-50 border border-zinc-300 rounded-lg p-2 flex flex-col gap-1">
+                <div class="flex justify-between text-xs font-extrabold">
+                  <span class="text-red-800">☢️ Nuclear Card</span>
+                  <span id="odds-val-nuclear" class="text-red-700">3</span>
+                </div>
+                <input id="odds-slider-nuclear" type="range" min="0" max="20" step="1" value="3" oninput="setDeckWeight('oddsNuclear', this.value)" class="w-full accent-red-600 cursor-pointer" />
+              </div>
+              <div class="bg-purple-50 border border-zinc-300 rounded-lg p-2 flex flex-col gap-1">
+                <div class="flex justify-between text-xs font-extrabold">
+                  <span class="text-purple-800">✨ Rare Card</span>
+                  <span id="odds-val-rare" class="text-purple-700">10</span>
+                </div>
+                <input id="odds-slider-rare" type="range" min="0" max="25" step="1" value="10" oninput="setDeckWeight('oddsRare', this.value)" class="w-full accent-purple-600 cursor-pointer" />
+              </div>
+            </div>
+            <div class="bg-zinc-900 text-white rounded-xl px-3 py-2 text-xs font-extrabold flex flex-wrap items-center justify-between gap-2">
+              <span class="text-amber-300">Live Odds:</span>
+              <span id="odds-live-summary">Points 75% • Bomb 12% • Nuclear 3% • Rare 10%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Visual Card History -->
+        <div class="bg-white border-2 border-zinc-900 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold text-sm sm:text-base">🃏 Visual Card History</div>
+            <div class="text-xs font-bold text-zinc-600">Show cards drawn so far during the current turn</div>
+          </div>
+          <button type="button" id="toggle-card-history" onclick="toggleFeature('cardHistoryEnabled')" class="toggle-pill"></button>
+        </div>
+
+        <!-- Countdown Timer -->
+        <div class="bg-white border-2 border-zinc-900 rounded-xl p-3 flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="font-extrabold text-sm sm:text-base">⏱ Built-In Countdown Timer</div>
+              <div class="text-xs font-bold text-zinc-600">Add a ticking timer to the question screen</div>
+            </div>
+            <button type="button" id="toggle-timer" onclick="toggleFeature('timerEnabled')" class="toggle-pill"></button>
+          </div>
+          <div id="timer-duration-controls" class="hidden pt-2 border-t border-zinc-200 flex flex-wrap gap-1.5 items-center">
+            <span class="text-xs font-extrabold text-zinc-600 mr-1">Seconds:</span>
+            <button type="button" onclick="setTimerDuration(10)" class="timer-dur-btn comic-btn bg-white px-2.5 py-1 rounded-lg text-xs font-extrabold">10</button>
+            <button type="button" onclick="setTimerDuration(15)" class="timer-dur-btn comic-btn bg-amber-300 px-2.5 py-1 rounded-lg text-xs font-extrabold">15</button>
+            <button type="button" onclick="setTimerDuration(30)" class="timer-dur-btn comic-btn bg-white px-2.5 py-1 rounded-lg text-xs font-extrabold">30</button>
+            <button type="button" onclick="setTimerDuration(60)" class="timer-dur-btn comic-btn bg-white px-2.5 py-1 rounded-lg text-xs font-extrabold">60</button>
+          </div>
+        </div>
+
+        <!-- Audio Pronunciation -->
+        <div class="bg-white border-2 border-zinc-900 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold text-sm sm:text-base">🔊 Audio / Pronunciation Support</div>
+            <div class="text-xs font-bold text-zinc-600">Show a speaker button to read questions aloud (TTS)</div>
+          </div>
+          <button type="button" id="toggle-speech" onclick="toggleFeature('speechEnabled')" class="toggle-pill"></button>
+        </div>
+
+        <!-- Keyboard Shortcuts -->
+        <div class="bg-white border-2 border-zinc-900 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold text-sm sm:text-base">⌨ Keyboard Shortcuts / Clicker</div>
+            <div class="text-xs font-bold text-zinc-600">Space=Draw, R=Keep, 1–4=Answer, Enter=Reveal, T=Timer</div>
+          </div>
+          <button type="button" id="toggle-shortcuts" onclick="toggleFeature('shortcutsEnabled')" class="toggle-pill"></button>
+        </div>
+
+        <!-- Confetti -->
+        <div class="bg-white border-2 border-zinc-900 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold text-sm sm:text-base">🎉 Confetti Effects</div>
+            <div class="text-xs font-bold text-zinc-600">Celebrate right answers and banked points with confetti</div>
+          </div>
+          <button type="button" id="toggle-confetti" onclick="toggleFeature('confettiEnabled')" class="toggle-pill"></button>
+        </div>
+
+        <!-- Screen Shake -->
+        <div class="bg-white border-2 border-zinc-900 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-extrabold text-sm sm:text-base">📳 Screen Shake Effects</div>
+            <div class="text-xs font-bold text-zinc-600">Shake the screen on Bomb and Nuclear explosions</div>
+          </div>
+          <button type="button" id="toggle-shake" onclick="toggleFeature('shakeEnabled')" class="toggle-pill"></button>
+        </div>
+      </div>
+
+      <div class="flex justify-end">
+        <button type="button" onclick="closeModal()" class="comic-btn bg-lime-400 px-6 py-2.5 rounded-2xl font-display text-2xl">✓ DONE</button>
+      </div>
+    </div>
+
+    <!-- How To Play / Rules Modal -->
+    <div id="modal-howto" class="hidden comic-panel w-full max-w-lg max-h-[88vh] overflow-y-auto p-6 flex flex-col gap-4 pop-in">
+      <div class="flex items-center justify-between border-b-4 border-zinc-900 pb-3">
+        <h3 class="font-display text-3xl">❓ HOW TO PLAY</h3>
+        <button type="button" onclick="closeModal()" class="comic-btn bg-rose-300 w-9 h-9 rounded-xl font-extrabold">✕</button>
+      </div>
+      <div class="flex flex-col gap-2.5 font-bold text-sm sm:text-base text-zinc-800">
+        <p>1️⃣ On your turn, pick a letter (<b>A–Z</b>) to reveal a question.</p>
+        <p>2️⃣ Answer correctly (Multiple Choice or Reading Mode) to unlock the <b>Reward Card Game</b>!</p>
+        <p>3️⃣ Draw cards to collect <b>+1 to +5 points</b>. Click <b>KEEP POINTS</b> anytime to safely bank your turn points.</p>
+        <div class="bg-amber-50 border-3 border-zinc-900 rounded-2xl p-3 flex flex-col gap-1.5">
+          <div>💣 <b>BOMB!</b> — Your turn points become <b>0</b> and your turn ends.</div>
+          <div>☢️ <b>NUCLEAR!</b> — <b>ALL teams</b> lose ALL their points!</div>
+          <div>✨ <b>RARE CARD</b> — Choose <b>+5 safe points</b> OR <b>Reveal It</b> to flip into:</div>
+          <div class="pl-4">• <b>LOSE ALL POINTS!</b> — Only your team loses all points.</div>
+          <div class="pl-4">• <b>CHANGE POINTS!</b> — Swap your score with another team!</div>
+        </div>
+      </div>
+      <div class="flex justify-end">
+        <button type="button" onclick="closeModal()" class="comic-btn bg-amber-300 px-5 py-2 rounded-xl font-extrabold">Got It!</button>
+      </div>
+    </div>
+
+    <!-- Question Bank Manager Modal -->
+    <div id="modal-questions" class="hidden comic-panel w-full max-w-4xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 flex flex-col gap-4 pop-in">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b-4 border-zinc-900 pb-3">
+        <div class="flex items-center gap-2">
+          <h3 class="font-display text-3xl">📚 QUESTION BANK</h3>
+          <span id="firebase-status-badge" class="text-xs font-extrabold px-2.5 py-1 rounded-full border-2 border-zinc-900 bg-zinc-200">☁️ Cloud: ...</span>
+        </div>
+        <button type="button" onclick="closeModal()" class="comic-btn bg-rose-300 w-9 h-9 rounded-xl font-extrabold">✕</button>
+      </div>
+
+      <!-- Mode Tabs -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" id="qm-tab-mc" onclick="switchManagerTab('mc')" class="comic-btn py-2.5 rounded-2xl font-extrabold text-sm sm:text-base bg-sky-300">Multiple Choice Sets</button>
+        <button type="button" id="qm-tab-reading" onclick="switchManagerTab('reading')" class="comic-btn py-2.5 rounded-2xl font-extrabold text-sm sm:text-base bg-white">Reading Mode Sets</button>
+      </div>
+
+      <!-- Save / Load Sets Bar (Local + JSON + Firebase) -->
+      <div class="bg-sky-50 border-3 border-zinc-900 rounded-2xl p-3 flex flex-col gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="set-name-input" type="text" placeholder="Set name..." class="border-2 border-zinc-900 rounded-xl px-3 py-1.5 font-bold text-sm bg-white flex-1 min-w-[140px]" />
+          <button type="button" onclick="saveCurrentSet()" class="comic-btn bg-lime-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold">💾 Save Local</button>
+          <button type="button" onclick="saveSetToFirebase()" class="comic-btn bg-amber-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold">☁️ Save Cloud</button>
+          <button type="button" onclick="openCloudSetsPicker()" class="comic-btn bg-sky-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold">☁️ Load Cloud</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="saved-sets-select" class="border-2 border-zinc-900 rounded-xl px-2 py-1.5 font-bold text-xs sm:text-sm bg-white flex-1 min-w-[150px]"></select>
+          <button type="button" onclick="loadSelectedSet()" class="comic-btn bg-amber-200 px-3 py-1 rounded-xl text-xs font-extrabold">Load</button>
+          <button type="button" onclick="deleteSelectedSet()" class="comic-btn bg-rose-200 px-3 py-1 rounded-xl text-xs font-extrabold">Delete</button>
+          <button type="button" onclick="exportQuestionsJSON()" class="comic-btn bg-white px-3 py-1 rounded-xl text-xs font-extrabold">⬇ JSON</button>
+          <label class="comic-btn bg-white px-3 py-1 rounded-xl text-xs font-extrabold cursor-pointer">
+            ⬆ JSON
+            <input type="file" accept=".json" onchange="importQuestionsJSON(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- CSV / Excel Bulk Import -->
+      <div class="bg-purple-50 border-3 border-zinc-900 rounded-2xl p-3 flex flex-col gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-extrabold text-sm">📥 CSV / Excel Bulk Import</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="downloadSampleCSV()" class="comic-btn bg-white px-2.5 py-1 rounded-lg text-xs font-extrabold">⬇ Sample CSV</button>
+            <label class="comic-btn bg-purple-200 px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer">
+              📁 Upload CSV
+              <input type="file" accept=".csv,.txt,.tsv" onchange="handleCSVFileUpload(event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+        <textarea id="bulk-import-text" oninput="previewBulkImport()" rows="3" placeholder="Paste rows from Excel/Google Sheets or CSV..."
+          class="w-full border-2 border-zinc-900 rounded-xl p-2 font-bold text-xs bg-white outline-none"></textarea>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span id="bulk-import-preview" class="text-xs font-bold text-zinc-700">Format: Question, A, B, C, D, Correct (1-4 or A-D), Answer Note</span>
+          <button type="button" onclick="applyBulkImport()" class="comic-btn bg-purple-400 px-3 py-1 rounded-xl text-xs font-extrabold">➕ Import Rows</button>
+        </div>
+      </div>
+
+      <!-- Add / Edit Form -->
+      <form id="q-form" onsubmit="saveQuestionFromForm(event)" class="bg-amber-50 border-3 border-zinc-900 rounded-2xl p-4 flex flex-col gap-3">
+        <input type="hidden" id="edit-q-index" value="-1" />
+        <div id="q-form-title" class="font-extrabold text-base">➕ Add New MC Question</div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="flex flex-col gap-1">
+            <label id="form-q-label" class="text-xs font-extrabold uppercase">Question *</label>
+            <input id="form-q-text" required type="text" placeholder="Enter prompt..." class="border-2 border-zinc-900 rounded-xl px-3 py-1.5 font-bold text-sm bg-white" />
+          </div>
+          <div class="flex flex-col gap-1">
+            <label class="text-xs font-extrabold uppercase">Answer / Note</label>
+            <input id="form-q-answer" type="text" placeholder="Optional explanation or meaning..." class="border-2 border-zinc-900 rounded-xl px-3 py-1.5 font-bold text-sm bg-white" />
+          </div>
+        </div>
+
+        <!-- Question & Answer Image URLs / Uploads -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="bg-white border-2 border-zinc-900 rounded-xl p-2 flex flex-col gap-1.5">
+            <label class="text-[11px] font-extrabold uppercase">Question Image (Optional)</label>
+            <input id="form-q-img-url" type="url" oninput="updateFormImgPreviews()" placeholder="https://... or upload" class="border border-zinc-400 rounded-lg px-2 py-1 text-xs font-bold" />
+            <div class="flex items-center gap-2">
+              <input id="form-q-img-file" type="file" accept="image/*" onchange="handleImageUpload(event, 'q')" class="text-[11px] flex-1" />
+              <button type="button" id="clear-q-img-btn" onclick="clearFormImg('q')" class="hidden text-xs font-extrabold text-rose-600">Clear</button>
+            </div>
+            <img id="preview-q-img" src="" alt="Q preview" class="hidden max-h-24 rounded-lg border border-zinc-900 object-contain" />
+          </div>
+          <div class="bg-white border-2 border-zinc-900 rounded-xl p-2 flex flex-col gap-1.5">
+            <label class="text-[11px] font-extrabold uppercase">Answer Image (Optional)</label>
+            <input id="form-a-img-url" type="url" oninput="updateFormImgPreviews()" placeholder="https://... or upload" class="border border-zinc-400 rounded-lg px-2 py-1 text-xs font-bold" />
+            <div class="flex items-center gap-2">
+              <input id="form-a-img-file" type="file" accept="image/*" onchange="handleImageUpload(event, 'a')" class="text-[11px] flex-1" />
+              <button type="button" id="clear-a-img-btn" onclick="clearFormImg('a')" class="hidden text-xs font-extrabold text-rose-600">Clear</button>
+            </div>
+            <img id="preview-a-img" src="" alt="A preview" class="hidden max-h-24 rounded-lg border border-zinc-900 object-contain" />
+          </div>
+        </div>
+
+        <!-- Multiple Choice Options -->
+        <div id="form-mc-options-wrap" class="flex flex-col gap-1.5">
+          <label class="text-xs font-extrabold uppercase">Options (2–4) — Select correct answer:</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="flex items-center gap-2 bg-white border-2 border-zinc-900 rounded-xl px-2 py-1.5">
+              <input type="radio" name="correctChoice" value="0" checked class="w-4 h-4 accent-emerald-600" />
+              <input id="form-opt-0" type="text" placeholder="Choice A" class="w-full outline-none font-bold text-sm" />
+            </div>
+            <div class="flex items-center gap-2 bg-white border-2 border-zinc-900 rounded-xl px-2 py-1.5">
+              <input type="radio" name="correctChoice" value="1" class="w-4 h-4 accent-emerald-600" />
+              <input id="form-opt-1" type="text" placeholder="Choice B" class="w-full outline-none font-bold text-sm" />
+            </div>
+            <div class="flex items-center gap-2 bg-white border-2 border-zinc-900 rounded-xl px-2 py-1.5">
+              <input type="radio" name="correctChoice" value="2" class="w-4 h-4 accent-emerald-600" />
+              <input id="form-opt-2" type="text" placeholder="Choice C (optional)" class="w-full outline-none font-bold text-sm" />
+            </div>
+            <div class="flex items-center gap-2 bg-white border-2 border-zinc-900 rounded-xl px-2 py-1.5">
+              <input type="radio" name="correctChoice" value="3" class="w-4 h-4 accent-emerald-600" />
+              <input id="form-opt-3" type="text" placeholder="Choice D (optional)" class="w-full outline-none font-bold text-sm" />
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="resetQuestionForm()" class="comic-btn bg-zinc-200 px-4 py-1.5 rounded-xl font-bold text-sm">Cancel Edit</button>
+          <button type="submit" class="comic-btn bg-lime-400 px-5 py-1.5 rounded-xl font-extrabold text-sm">💾 Save Item</button>
+        </div>
+      </form>
+
+      <!-- Current List -->
+      <div class="flex items-center justify-between">
+        <div class="font-extrabold text-base">Current <span id="q-list-mode-label">Multiple Choice</span> Items (<span id="q-list-count">0</span>)</div>
+        <button type="button" onclick="resetToSampleQuestions()" class="text-xs font-extrabold underline text-blue-700">Restore Sample Set</button>
+      </div>
+      <div id="q-list-container" class="flex flex-col gap-2 max-h-56 overflow-y-auto pr-1"></div>
+    </div>
+
+    <!-- Cloud Sets Picker Modal -->
+    <div id="modal-cloud-sets" class="hidden comic-panel w-full max-w-lg max-h-[85vh] overflow-y-auto p-6 flex flex-col gap-4 pop-in">
+      <div class="flex items-center justify-between border-b-4 border-zinc-900 pb-3">
+        <h3 class="font-display text-3xl">☁️ CLOUD SETS</h3>
+        <button type="button" onclick="openModal('modal-questions')" class="comic-btn bg-rose-300 w-9 h-9 rounded-xl font-extrabold">✕</button>
+      </div>
+      <div id="cloud-sets-list" class="flex flex-col gap-2"></div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================
+       1. SAFE FIREBASE COMPAT INITIALIZATION
+    ========================================= */
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDAXTp-_kaiQH7-KvuNHiau_oLHHCKExJI",
+      authDomain: "exploding-kittens-bb79c.firebaseapp.com",
+      projectId: "exploding-kittens-bb79c",
+      storageBucket: "exploding-kittens-bb79c.firebasestorage.app",
+      messagingSenderId: "728232611746",
+      appId: "1:728232611746:web:0ace908f323ebd408cecfb"
+    };
+
+    let fbDb = null;
+    function initFirebaseSafe() {
+      try {
+        if (window.firebase && typeof window.firebase.initializeApp === 'function') {
+          if (!window.firebase.apps.length) window.firebase.initializeApp(FIREBASE_CONFIG);
+          fbDb = window.firebase.firestore();
+          updateFirebaseBadge('connected');
+        } else {
+          updateFirebaseBadge('offline');
+        }
+      } catch (err) {
+        fbDb = null;
+        updateFirebaseBadge('offline');
+      }
+    }
+
+    function updateFirebaseBadge(status) {
+      const el = document.getElementById('firebase-status-badge');
+      if (!el) return;
+      const map = {
+        connected: ['☁️ Cloud: Connected', 'bg-emerald-200 text-emerald-900'],
+        saving: ['☁️ Cloud: Saving...', 'bg-amber-200 text-amber-900'],
+        saved: ['☁️ Cloud: Saved!', 'bg-sky-200 text-sky-900'],
+        offline: ['☁️ Cloud: Offline', 'bg-rose-200 text-rose-900']
+      };
+      const [txt, cls] = map[status] || map.offline;
+      el.textContent = txt;
+      el.className = `text-xs font-extrabold px-2.5 py-1 rounded-full border-2 border-zinc-900 ${cls}`;
+    }
+
+    /* =========================================
+       2. CONSTANTS, CARDS & SAMPLE DATA
+    ========================================= */
+    const CARD_DECK_TYPES = [
+      { key: 'pts1', type: 'pts', val: 1, weight: 24, badge: '+1 PT', emoji: '💣', bg: '#dbeafe', label: '+1 POINT', name: 'GRENADE KITTEN (+1)' },
+      { key: 'pts2', type: 'pts', val: 2, weight: 20, badge: '+2 PTS', emoji: '🧨', bg: '#fee2e2', label: '+2 POINTS', name: 'DYNAMITE KITTEN (+2)' },
+      { key: 'pts3', type: 'pts', val: 3, weight: 16, badge: '+3 PTS', emoji: '😺', bg: '#ffedd5', label: '+3 POINTS', name: 'STAR-PANTS KITTEN (+3)' },
+      { key: 'pts4', type: 'pts', val: 4, weight: 12, badge: '+4 PTS', emoji: '🌮', bg: '#fef9c3', label: '+4 POINTS', name: 'TACO CAT (+4)' },
+      { key: 'pts5', type: 'pts', val: 5, weight: 8,  badge: '+5 PTS', emoji: '🥑', bg: '#dcfce7', label: '+5 POINTS', name: 'AVOCADO CAT (+5)' },
+      { key: 'bomb', type: 'bomb', val: 0, weight: 12, badge: 'BOMB!', emoji: '💥', bg: '#27272a', label: 'BOMB!', name: 'BOMB!' },
+      { key: 'nuclear', type: 'nuclear', val: 0, weight: 4, badge: 'NUCLEAR!', emoji: '☢️', bg: '#7f1d1d', label: 'NUCLEAR!', name: 'NUCLEAR!' },
+      { key: 'rare', type: 'rare', val: 0, weight: 6, badge: 'RARE', emoji: '✨', bg: '#ede9fe', label: 'RARE CARD!', name: 'RARE CARD!' }
+    ];
+
+    const RARE_OUTCOMES = [
+      { key: 'lose', kind: 'lose', emoji: '🔥', title: 'LOSE ALL POINTS!', name: 'LOSE ALL POINTS!', bg: '#991b1b' },
+      { key: 'swap', kind: 'swap', emoji: '🔄', title: 'CHANGE POINTS!', name: 'CHANGE POINTS!', bg: '#c2410c' }
+    ];
+
+    const SAMPLE_MC = [
+      { text: "What is the capital of France?", options: ["London", "Paris", "Berlin", "Rome"], correct: 1, answer: "Paris", image: "", answerImage: "" },
+      { text: "Which planet is known as the Red Planet?", options: ["Venus", "Mars", "Jupiter", "Saturn"], correct: 1, answer: "Mars", image: "", answerImage: "" },
+      { text: "How many legs does a spider have?", options: ["6", "8", "10", "12"], correct: 1, answer: "8 legs", image: "", answerImage: "" },
+      { text: "What is 7 × 8?", options: ["48", "54", "56", "64"], correct: 2, answer: "56", image: "", answerImage: "" },
+      { text: "Which gas do plants absorb from the air?", options: ["Oxygen", "Nitrogen", "Carbon Dioxide", "Helium"], correct: 2, answer: "Carbon Dioxide", image: "", answerImage: "" }
+    ];
+
+    const SAMPLE_READING = [
+      { text: "The curious kitten jumped over the lazy dog.", options: ["Correct", "Incorrect"], correct: 0, answer: "Great reading!", image: "", answerImage: "" },
+      { text: "Photosynthesis", options: ["Correct", "Incorrect"], correct: 0, answer: "How plants make food from sunlight", image: "", answerImage: "" },
+      { text: "Magnificent", options: ["Correct", "Incorrect"], correct: 0, answer: "Extremely beautiful or impressive", image: "", answerImage: "" },
+      { text: "Practice makes progress!", options: ["Correct", "Incorrect"], correct: 0, answer: "Clear pronunciation!", image: "", answerImage: "" }
+    ];
+
+    const TEAM_COLORS = ['bg-rose-200', 'bg-sky-200', 'bg-amber-200', 'bg-emerald-200', 'bg-purple-200', 'bg-orange-200'];
+    const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+    const LS_SETS_MC = 'ek_sets_mc_v3';
+    const LS_SETS_RD = 'ek_sets_rd_v3';
+    const LS_CUR_MC = 'ek_cur_mc_v3';
+    const LS_CUR_RD = 'ek_cur_rd_v3';
+    const LS_PREFS = 'ek_prefs_v3';
+
+    const state = {
+      theme: 'spring',
+      fontScale: 1,
+      soundEnabled: true,
+      teamCount: 4,
+      teams: [],
+      rounds: 10,
+      unlimited: false,
+      activityMode: 'mc',
+      managerTab: 'mc',
+      currentRound: 1,
+      activeTeamIdx: 0,
+      usedLetters: new Set(),
+      questionsMC: [],
+      questionsReading: [],
+      questionDeckIndices: [],
+      currentQuestion: null,
+      currentCorrectIndex: 0,
+      turnPoints: 0,
+      turnHistory: [],
+      isDrawing: false,
+      uploadedQImg: '',
+      uploadedAImg: '',
+      // Toggleable options
+      shuffleQuestions: true,
+      shuffleAnswers: true,
+      enableNuclear: true,
+      deckOddsEnabled: false,
+      oddsPoints: 75,
+      oddsBomb: 12,
+      oddsNuclear: 3,
+      oddsRare: 10,
+      cardHistoryEnabled: true,
+      timerEnabled: false,
+      timerDuration: 15,
+      timerRemaining: 15,
+      timerRunning: false,
+      timerInterval: null,
+      speechEnabled: true,
+      shortcutsEnabled: true,
+      confettiEnabled: true,
+      shakeEnabled: true
+    };
+
+    /* =========================================
+       3. CARTOON KITTEN CARD FACE SVGs
+    ========================================= */
+    function getCardSVG(key) {
+      const svgs = {
+        pts1: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M26 56 L20 20 L50 38 Z" fill="#52525b" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+          <path d="M94 56 L100 20 L70 38 Z" fill="#52525b" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+          <ellipse cx="60" cy="70" rx="36" ry="32" fill="#52525b" stroke="#18181b" stroke-width="5"/>
+          <circle cx="44" cy="60" r="9" fill="#fff" stroke="#18181b" stroke-width="3.5"/><circle cx="46" cy="60" r="4.5" fill="#18181b"/>
+          <circle cx="76" cy="60" r="9" fill="#fff" stroke="#18181b" stroke-width="3.5"/><circle cx="74" cy="60" r="4.5" fill="#18181b"/>
+          <circle cx="60" cy="86" r="14" fill="#3f3f46" stroke="#18181b" stroke-width="4"/>
+          <rect x="55" y="68" width="10" height="6" rx="2" fill="#9ca3af" stroke="#18181b" stroke-width="2.5"/>
+          <circle cx="49" cy="71" r="4" fill="none" stroke="#18181b" stroke-width="2.5"/>
+        </svg>`,
+        pts2: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M28 54 L22 18 L52 36 Z" fill="#71717a" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+          <path d="M92 54 L98 18 L68 36 Z" fill="#71717a" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+          <ellipse cx="60" cy="68" rx="36" ry="32" fill="#71717a" stroke="#18181b" stroke-width="5"/>
+          <circle cx="44" cy="58" r="9" fill="#fff" stroke="#18181b" stroke-width="3.5"/><circle cx="46" cy="58" r="4.5" fill="#18181b"/>
+          <circle cx="76" cy="58" r="9" fill="#fff" stroke="#18181b" stroke-width="3.5"/><circle cx="74" cy="58" r="4.5" fill="#18181b"/>
+          <rect x="38" y="76" width="44" height="12" rx="4" fill="#dc2626" stroke="#18181b" stroke-width="3.5"/>
+          <rect x="38" y="84" width="44" height="12" rx="4" fill="#b91c1c" stroke="#18181b" stroke-width="3.5"/>
+          <path d="M82 82 Q96 76 100 66" fill="none" stroke="#18181b" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="101" cy="64" r="5" fill="#facc15"/>
+        </svg>`,
+        pts3: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M28 50 L24 18 L52 34 Z" fill="#27272a" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+          <path d="M92 50 L96 18 L68 34 Z" fill="#27272a" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+          <path d="M22 86 Q22 34 60 34 Q98 34 98 86 Q98 106 60 106 Q22 106 22 86 Z" fill="#27272a" stroke="#18181b" stroke-width="5"/>
+          <circle cx="44" cy="54" r="9" fill="#fff" stroke="#18181b" stroke-width="3.5"/><circle cx="46" cy="54" r="4.5" fill="#18181b"/>
+          <circle cx="76" cy="54" r="9" fill="#fff" stroke="#18181b" stroke-width="3.5"/><circle cx="74" cy="54" r="4.5" fill="#18181b"/>
+          <path d="M48 68 Q60 80 72 68 Z" fill="#f43f5e" stroke="#18181b" stroke-width="3"/>
+          <path d="M26 84 L94 84 Q90 106 60 106 Q30 106 26 84 Z" fill="#ea580c" stroke="#18181b" stroke-width="4"/>
+          <text x="60" y="100" text-anchor="middle" font-size="16" fill="#fde047">★</text>
+        </svg>`,
+        pts4: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M20 82 Q24 38 60 38 Q96 38 100 82 Z" fill="#84cc16" stroke="#18181b" stroke-width="4"/>
+          <path d="M24 82 Q30 50 60 50 Q90 50 96 82 Z" fill="#ef4444" stroke="#18181b" stroke-width="3"/>
+          <path d="M12 88 Q12 42 60 42 Q108 42 108 88 Z" fill="#facc15" stroke="#18181b" stroke-width="5" stroke-linejoin="round"/>
+          <path d="M36 46 L34 26 L52 40 Z" fill="#facc15" stroke="#18181b" stroke-width="4.5" stroke-linejoin="round"/>
+          <path d="M84 46 L86 26 L68 40 Z" fill="#facc15" stroke="#18181b" stroke-width="4.5" stroke-linejoin="round"/>
+          <circle cx="46" cy="68" r="6" fill="#18181b"/><circle cx="74" cy="68" r="6" fill="#18181b"/>
+          <path d="M53 76 Q60 84 67 76" fill="none" stroke="#18181b" stroke-width="3.5" stroke-linecap="round"/>
+        </svg>`,
+        pts5: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M40 34 L38 14 L56 28 Z" fill="#4d7c0f" stroke="#18181b" stroke-width="4.5" stroke-linejoin="round"/>
+          <path d="M80 34 L82 14 L64 28 Z" fill="#4d7c0f" stroke="#18181b" stroke-width="4.5" stroke-linejoin="round"/>
+          <path d="M60 22 C84 22 98 62 92 86 C86 106 34 106 28 86 C22 62 36 22 60 22 Z" fill="#65a30d" stroke="#18181b" stroke-width="5"/>
+          <path d="M60 30 C78 30 88 64 84 82 C79 98 41 98 36 82 C32 64 42 30 60 30 Z" fill="#d9f99d" stroke="#18181b" stroke-width="3"/>
+          <circle cx="60" cy="78" r="16" fill="#92400e" stroke="#18181b" stroke-width="4"/>
+          <circle cx="49" cy="48" r="5" fill="#18181b"/><circle cx="71" cy="48" r="5" fill="#18181b"/>
+          <path d="M55 54 Q60 60 65 54" fill="none" stroke="#18181b" stroke-width="3" stroke-linecap="round"/>
+        </svg>`,
+        bomb: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <rect x="46" y="68" width="28" height="38" rx="6" fill="#f97316" stroke="#18181b" stroke-width="4"/>
+          <path d="M22 62 Q10 38 36 32 Q44 12 68 20 Q92 14 96 36 Q114 48 96 68 Q60 80 22 62 Z" fill="#fde047" stroke="#dc2626" stroke-width="5"/>
+          <circle cx="45" cy="48" r="10" fill="#fff" stroke="#18181b" stroke-width="3"/><circle cx="45" cy="48" r="3" fill="#dc2626"/>
+          <circle cx="75" cy="48" r="10" fill="#fff" stroke="#18181b" stroke-width="3"/><circle cx="75" cy="48" r="3" fill="#dc2626"/>
+          <ellipse cx="60" cy="64" rx="9" ry="7" fill="#dc2626" stroke="#18181b" stroke-width="3"/>
+        </svg>`,
+        nuclear: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <circle cx="60" cy="72" r="32" fill="#0284c7" stroke="#18181b" stroke-width="5"/>
+          <path d="M36 74 Q48 56 60 72 Q72 88 86 68" fill="none" stroke="#4ade80" stroke-width="10" stroke-linecap="round"/>
+          <path d="M30 82 Q22 58 40 50 Q52 24 66 48 Q84 36 92 64" fill="#f97316" stroke="#fde047" stroke-width="4" opacity="0.9"/>
+          <path d="M40 36 L34 14 L54 28 Z" fill="#18181b"/><path d="M80 36 L86 14 L66 28 Z" fill="#18181b"/>
+          <circle cx="60" cy="36" r="18" fill="#18181b"/>
+          <circle cx="52" cy="34" r="6" fill="#fff"/><circle cx="52" cy="34" r="2" fill="#000"/>
+          <circle cx="68" cy="34" r="6" fill="#fff"/><circle cx="68" cy="34" r="2" fill="#000"/>
+        </svg>`,
+        lose: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M16 104 Q18 36 42 52 Q58 14 74 48 Q98 28 104 104 Z" fill="#ef4444" stroke="#18181b" stroke-width="4"/>
+          <path d="M32 62 L28 36 L50 50 Z" fill="#52525b" stroke="#18181b" stroke-width="4"/>
+          <path d="M88 62 L92 36 L70 50 Z" fill="#52525b" stroke="#18181b" stroke-width="4"/>
+          <ellipse cx="60" cy="78" rx="32" ry="26" fill="#52525b" stroke="#18181b" stroke-width="5"/>
+          <circle cx="46" cy="74" r="9" fill="#f97316" stroke="#18181b" stroke-width="3"/>
+          <circle cx="74" cy="74" r="9" fill="#f97316" stroke="#18181b" stroke-width="3"/>
+          <path d="M52 92 Q60 85 68 92" fill="none" stroke="#18181b" stroke-width="3.5" stroke-linecap="round"/>
+        </svg>`,
+        swap: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <path d="M28 56 L22 22 L52 40 Z" fill="#27272a" stroke="#18181b" stroke-width="5"/>
+          <path d="M92 56 L98 22 L68 40 Z" fill="#27272a" stroke="#18181b" stroke-width="5"/>
+          <ellipse cx="60" cy="72" rx="36" ry="30" fill="#27272a" stroke="#18181b" stroke-width="5"/>
+          <circle cx="46" cy="64" r="10" fill="#f97316"/><circle cx="46" cy="66" r="5" fill="#fde047"/>
+          <circle cx="74" cy="64" r="10" fill="#f97316"/><circle cx="74" cy="66" r="5" fill="#fde047"/>
+          <text x="60" y="96" text-anchor="middle" font-size="24" fill="#fde047">⇄</text>
+        </svg>`,
+        rare: `<svg viewBox="0 0 120 120" class="w-full h-full">
+          <circle cx="60" cy="60" r="44" fill="#a855f7" stroke="#18181b" stroke-width="5"/>
+          <text x="60" y="74" text-anchor="middle" font-size="48">✨</text>
+        </svg>`
+      };
+      return svgs[key] || svgs.pts1;
+    }
+
+    /* =========================================
+       4. WEB AUDIO SYNTHESIZED SOUND EFFECTS
+    ========================================= */
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playSound(type) {
+      if (!state.soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        if (type === 'click') {
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(320, now + 0.07);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.start(now); osc.stop(now + 0.08);
+        } else if (type === 'tick') {
+          osc.frequency.setValueAtTime(880, now);
+          gain.gain.setValueAtTime(0.07, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+          osc.start(now); osc.stop(now + 0.05);
+        } else if (type === 'meow') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(480, now);
+          osc.frequency.exponentialRampToValueAtTime(760, now + 0.09);
+          osc.frequency.exponentialRampToValueAtTime(420, now + 0.24);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+          osc.start(now); osc.stop(now + 0.26);
+        } else if (type === 'correct') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.09);
+          osc.frequency.setValueAtTime(783.99, now + 0.18);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.start(now); osc.stop(now + 0.36);
+        } else if (type === 'wrong') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(140, now + 0.28);
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+          osc.start(now); osc.stop(now + 0.32);
+        } else if (type === 'bomb') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(160, now);
+          osc.frequency.exponentialRampToValueAtTime(36, now + 0.5);
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+          osc.start(now); osc.stop(now + 0.55);
+        } else if (type === 'bank' || type === 'win') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.1);
+          osc.frequency.setValueAtTime(783.99, now + 0.2);
+          osc.frequency.setValueAtTime(1046.5, now + 0.3);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+          osc.start(now); osc.stop(now + 0.56);
+        }
+      } catch (e) {}
+    }
+
+    function toggleSound() {
+      state.soundEnabled = !state.soundEnabled;
+      const btn = document.getElementById('btn-sound');
+      if (btn) {
+        btn.textContent = state.soundEnabled ? '🔊' : '🔇';
+        btn.classList.toggle('bg-lime-300', state.soundEnabled);
+        btn.classList.toggle('bg-zinc-200', !state.soundEnabled);
+      }
+    }
+
+    /* =========================================
+       5. SEASONAL BACKGROUND & CONFETTI CANVASES
+    ========================================= */
+    const themeCanvas = document.getElementById('theme-canvas');
+    const tCtx = themeCanvas ? themeCanvas.getContext('2d') : null;
+    const confettiCanvas = document.getElementById('confetti-canvas');
+    const cCtx = confettiCanvas ? confettiCanvas.getContext('2d') : null;
+    let particles = [];
+    let confettiPieces = [];
+    let confettiRaf = null;
+
+    const THEME_EMOJIS = {
+      spring: ['🌸', '🌷', '🐾', '✨'],
+      summer: ['☀️', '🌴', '🐾', '⭐'],
+      autumn: ['🍂', '🍁', '🐾', '✨'],
+      winter: ['❄️', '⛄', '🐾', '✨'],
+      halloween: ['🎃', '👻', '🦇', '✨'],
+      christmas: ['🎄', '❄️', '🎁', '⭐']
+    };
+
+    function resizeCanvases() {
+      if (themeCanvas) {
+        themeCanvas.width = window.innerWidth;
+        themeCanvas.height = window.innerHeight;
+      }
+      if (confettiCanvas) {
+        confettiCanvas.width = window.innerWidth;
+        confettiCanvas.height = window.innerHeight;
+      }
+    }
+
+    function initParticles(theme) {
+      const icons = THEME_EMOJIS[theme] || THEME_EMOJIS.spring;
+      particles = Array.from({ length: 18 }, () => ({
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight,
+        vx: (Math.random() - 0.5) * 0.6,
+        vy: 0.4 + Math.random() * 0.9,
+        size: 16 + Math.random() * 14,
+        icon: icons[Math.floor(Math.random() * icons.length)],
+        opacity: 0.4 + Math.random() * 0.4
+      }));
+    }
+
+    function animateParticles() {
+      if (!tCtx || !themeCanvas) return;
+      tCtx.clearRect(0, 0, themeCanvas.width, themeCanvas.height);
+      particles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.y > themeCanvas.height + 30) { p.y = -20; p.x = Math.random() * themeCanvas.width; }
+        if (p.x > themeCanvas.width + 30) p.x = -20;
+        if (p.x < -30) p.x = themeCanvas.width + 20;
+        tCtx.globalAlpha = p.opacity;
+        tCtx.font = `${p.size}px sans-serif`;
+        tCtx.fillText(p.icon, p.x, p.y);
+      });
+      tCtx.globalAlpha = 1;
+      requestAnimationFrame(animateParticles);
+    }
+
+    function launchConfetti(count = 55) {
+      if (!state.confettiEnabled || !confettiCanvas || !cCtx) return;
+      const colors = ['#facc15', '#fb923c', '#f43f5e', '#38bdf8', '#4ade80', '#c084fc'];
+      for (let i = 0; i < count; i++) {
+        confettiPieces.push({
+          x: confettiCanvas.width * 0.5 + (Math.random() - 0.5) * 200,
+          y: confettiCanvas.height * 0.42,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -8 - Math.random() * 9,
+          size: 6 + Math.random() * 6,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.25,
+          life: 100 + Math.random() * 45
+        });
+      }
+      if (!confettiRaf) animateConfetti();
+    }
+
+    function animateConfetti() {
+      if (!cCtx || !confettiCanvas) return;
+      cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      confettiPieces = confettiPieces.filter(p => p.life > 0);
+      confettiPieces.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.35;
+        p.rot += p.vRot;
+        p.life--;
+        cCtx.save();
+        cCtx.translate(p.x, p.y);
+        cCtx.rotate(p.rot);
+        cCtx.fillStyle = p.color;
+        cCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        cCtx.restore();
+      });
+      if (confettiPieces.length > 0) {
+        confettiRaf = requestAnimationFrame(animateConfetti);
+      } else {
+        confettiRaf = null;
+        cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+
+    function setTheme(theme) {
+      state.theme = theme;
+      document.body.setAttribute('data-theme', theme);
+      initParticles(theme);
+      playSound('click');
+    }
+
+    function pokeKitten(el, evt) {
+      if (!el || !evt) return;
+      playSound('meow');
+      el.classList.remove('kitten-jumping');
+      void el.offsetWidth;
+      el.classList.add('kitten-jumping');
+      setTimeout(() => el.classList.remove('kitten-jumping'), 580);
+      const burst = document.createElement('div');
+      burst.className = 'paw-burst';
+      burst.textContent = ['🐾', '✨', '💖', '⭐'][Math.floor(Math.random() * 4)];
+      burst.style.left = `${evt.clientX}px`;
+      burst.style.top = `${evt.clientY - 12}px`;
+      document.body.appendChild(burst);
+      setTimeout(() => burst.remove(), 720);
+    }
+
+    /* =========================================
+       6. MODALS, NAVIGATION & CONTROLS
+    ========================================= */
+    const ALL_MODALS = ['modal-notice', 'modal-rare', 'modal-swap', 'modal-settings', 'modal-howto', 'modal-questions', 'modal-cloud-sets'];
+    function openModal(id) {
+      const overlay = document.getElementById('modal-overlay');
+      if (overlay) overlay.classList.remove('hidden');
+      ALL_MODALS.forEach(m => {
+        const el = document.getElementById(m);
+        if (el) el.classList.toggle('hidden', m !== id);
+      });
+    }
+    function closeModal() {
+      const overlay = document.getElementById('modal-overlay');
+      if (overlay) overlay.classList.add('hidden');
+      ALL_MODALS.forEach(m => {
+        const el = document.getElementById(m);
+        if (el) el.classList.add('hidden');
+      });
+    }
+
+    function showNotice(title, body, emoji, buttons) {
+      const tEl = document.getElementById('notice-title');
+      const bEl = document.getElementById('notice-body');
+      const eEl = document.getElementById('notice-emoji');
+      const wrap = document.getElementById('notice-actions');
+      if (tEl) tEl.textContent = title;
+      if (bEl) bEl.innerHTML = body;
+      if (eEl) eEl.textContent = emoji || '📢';
+      if (wrap) {
+        wrap.innerHTML = '';
+        (buttons || []).forEach(b => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `comic-btn px-5 py-2.5 rounded-xl font-extrabold text-base ${b.cls || 'bg-amber-300'}`;
+          btn.textContent = b.label;
+          btn.onclick = () => b.cb();
+          wrap.appendChild(btn);
+        });
+      }
+      openModal('modal-notice');
+    }
+
+    function showView(id) {
+      ['view-home', 'view-grid', 'view-question', 'view-reward'].forEach(v => {
+        const el = document.getElementById(v);
+        if (el) el.classList.toggle('hidden', v !== id);
+      });
+    }
+
+    function applyLiveFeatureUI() {
+      const toggleEl = (id, show) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', !show);
+      };
+      toggleEl('q-timer-wrap', state.timerEnabled);
+      toggleEl('q-speak-btn', state.speechEnabled);
+      toggleEl('reward-history-wrap', state.cardHistoryEnabled);
+      toggleEl('q-shortcut-hint', state.shortcutsEnabled);
+      toggleEl('r-shortcut-hint', state.shortcutsEnabled);
+    }
+
+    function stopTimer() {
+      if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+      }
+      state.timerRunning = false;
+      const btn = document.getElementById('q-timer-toggle');
+      if (btn) btn.textContent = 'Start';
+    }
+
+    function resetTimer() {
+      stopTimer();
+      state.timerRemaining = state.timerDuration;
+      const disp = document.getElementById('q-timer-display');
+      if (disp) disp.textContent = `${state.timerRemaining}s`;
+    }
+
+    function setTimerDuration(sec) {
+      state.timerDuration = sec;
+      savePrefs();
+      renderSettingsUI();
+      resetTimer();
+      playSound('click');
+    }
+
+    function toggleTimer() {
+      if (state.timerRunning) {
+        stopTimer();
+        return;
+      }
+      if (state.timerRemaining <= 0) state.timerRemaining = state.timerDuration;
+      state.timerRunning = true;
+      const btn = document.getElementById('q-timer-toggle');
+      if (btn) btn.textContent = 'Pause';
+      const disp = document.getElementById('q-timer-display');
+      state.timerInterval = setInterval(() => {
+        state.timerRemaining--;
+        if (disp) disp.textContent = `${Math.max(0, state.timerRemaining)}s`;
+        if (state.timerRemaining > 0 && state.timerRemaining <= 5) {
+          playSound('tick');
+        }
+        if (state.timerRemaining <= 0) {
+          stopTimer();
+          playSound('wrong');
+        }
+      }, 1000);
+    }
+
+    function triggerShake() {
+      if (!state.shakeEnabled) return;
+      const app = document.getElementById('app');
+      if (!app) return;
+      app.classList.remove('shake-explosion');
+      void app.offsetWidth;
+      app.classList.add('shake-explosion');
+      setTimeout(() => app.classList.remove('shake-explosion'), 560);
+    }
+
+    function speakCurrentQuestion() {
+      if (!state.speechEnabled || !state.currentQuestion) return;
+      try {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(state.currentQuestion.text);
+          window.speechSynthesis.speak(utter);
+        }
+      } catch (e) {}
+    }
+
+    function goHome() {
+      stopTimer();
+      playSound('click');
+      updateHomeSummary();
+      showView('view-home');
+    }
+
+    function changeFontScale(delta) {
+      state.fontScale = Math.max(0.75, Math.min(1.6, +(state.fontScale + delta).toFixed(2)));
+      applyFontScale();
+      savePrefs();
+      playSound('click');
+    }
+
+    function resetFontScale() {
+      state.fontScale = 1;
+      applyFontScale();
+      savePrefs();
+      playSound('click');
+    }
+
+    function applyFontScale() {
+      document.documentElement.style.setProperty('--font-scale', state.fontScale);
+      const ind = document.getElementById('font-scale-indicator');
+      if (ind) ind.textContent = `${Math.round(state.fontScale * 100)}%`;
+    }
+
+    function toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen();
+      } catch (e) {}
+    }
+
+    function handleCustomFontUpload(evt) {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async e => {
+        const statusEl = document.getElementById('custom-font-status');
+        try {
+          const ff = new FontFace('Curse Casual', e.target.result);
+          await ff.load();
+          document.fonts.add(ff);
+          if (statusEl) statusEl.textContent = `✅ Loaded: ${file.name}`;
+          playSound('correct');
+        } catch (err) {
+          if (statusEl) statusEl.textContent = '⚠️ Could not load font file.';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    /* =========================================
+       7. SETUP, PREFS & LIVE FEATURES
+    ========================================= */
+    function initTeams(count) {
+      state.teamCount = count;
+      state.teams = Array.from({ length: count }, (_, i) => ({
+        name: state.teams[i] ? state.teams[i].name : `Team ${i + 1}`,
+        score: state.teams[i] ? state.teams[i].score : 0,
+        color: TEAM_COLORS[i % TEAM_COLORS.length]
+      }));
+    }
+
+    function openSettings() {
+      playSound('click');
+      renderSettingsUI();
+      openModal('modal-settings');
+    }
+
+    function setTeamCount(n) {
+      initTeams(n);
+      renderSettingsUI();
+      updateHomeSummary();
+      playSound('click');
+    }
+
+    function setRounds(r, isUnlimited) {
+      state.rounds = r;
+      state.unlimited = isUnlimited;
+      renderSettingsUI();
+      updateHomeSummary();
+      playSound('click');
+    }
+
+    function setActivityMode(mode) {
+      state.activityMode = mode;
+      renderSettingsUI();
+      updateHomeSummary();
+      playSound('click');
+    }
+
+    function renderSettingsUI() {
+      const tcWrap = document.getElementById('team-count-btns');
+      if (tcWrap) {
+        tcWrap.innerHTML = '';
+        for (let n = 2; n <= 6; n++) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `comic-btn w-9 h-9 rounded-xl font-extrabold text-sm ${state.teamCount === n ? 'bg-amber-300' : 'bg-white'}`;
+          b.textContent = n;
+          b.onclick = () => setTeamCount(n);
+          tcWrap.appendChild(b);
+        }
+      }
+
+      const tnWrap = document.getElementById('team-names-inputs');
+      if (tnWrap) {
+        tnWrap.innerHTML = '';
+        state.teams.forEach((t, i) => {
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.value = t.name;
+          inp.className = 'border-2 border-zinc-900 rounded-xl px-3 py-1.5 font-bold text-sm bg-white';
+          inp.oninput = e => { state.teams[i].name = e.target.value || `Team ${i + 1}`; };
+          tnWrap.appendChild(inp);
+        });
+      }
+
+      document.querySelectorAll('.round-btn').forEach(btn => {
+        const isUnlBtn = btn.textContent.includes('Unlimited');
+        const active = (state.unlimited && isUnlBtn) || (!state.unlimited && parseInt(btn.textContent, 10) === state.rounds);
+        btn.classList.toggle('bg-amber-300', active);
+        btn.classList.toggle('bg-white', !active);
+      });
+
+      const mcBtn = document.getElementById('mode-btn-mc');
+      const rdBtn = document.getElementById('mode-btn-reading');
+      if (mcBtn) mcBtn.className = `comic-btn p-2.5 rounded-xl font-extrabold text-sm ${state.activityMode === 'mc' ? 'bg-sky-300' : 'bg-white'}`;
+      if (rdBtn) rdBtn.className = `comic-btn p-2.5 rounded-xl font-extrabold text-sm ${state.activityMode === 'reading' ? 'bg-emerald-300' : 'bg-white'}`;
+
+      const setTog = (id, val) => { const el = document.getElementById(id); if (el) el.classList.toggle('active', !!val); };
+      setTog('toggle-shuffle-questions', state.shuffleQuestions);
+      setTog('toggle-shuffle-answers', state.shuffleAnswers);
+      setTog('toggle-nuclear', state.enableNuclear);
+      setTog('toggle-deck-odds', state.deckOddsEnabled);
+      const oddsControls = document.getElementById('deck-odds-controls');
+      if (oddsControls) oddsControls.classList.toggle('hidden', !state.deckOddsEnabled);
+      updateDeckOddsUI();
+
+      setTog('toggle-card-history', state.cardHistoryEnabled);
+      setTog('toggle-timer', state.timerEnabled);
+      const timerDurEl = document.getElementById('timer-duration-controls');
+      if (timerDurEl) timerDurEl.classList.toggle('hidden', !state.timerEnabled);
+      document.querySelectorAll('.timer-dur-btn').forEach(btn => {
+        const active = parseInt(btn.textContent, 10) === state.timerDuration;
+        btn.classList.toggle('bg-amber-300', active);
+        btn.classList.toggle('bg-white', !active);
+      });
+
+      setTog('toggle-speech', state.speechEnabled);
+      setTog('toggle-shortcuts', state.shortcutsEnabled);
+      setTog('toggle-confetti', state.confettiEnabled);
+      setTog('toggle-shake', state.shakeEnabled);
+    }
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(LS_PREFS, JSON.stringify({
+          fontScale: state.fontScale,
+          shuffleQuestions: state.shuffleQuestions,
+          shuffleAnswers: state.shuffleAnswers,
+          enableNuclear: state.enableNuclear,
+          deckOddsEnabled: state.deckOddsEnabled,
+          oddsPoints: state.oddsPoints,
+          oddsBomb: state.oddsBomb,
+          oddsNuclear: state.oddsNuclear,
+          oddsRare: state.oddsRare,
+          cardHistoryEnabled: state.cardHistoryEnabled,
+          timerEnabled: state.timerEnabled,
+          timerDuration: state.timerDuration,
+          speechEnabled: state.speechEnabled,
+          shortcutsEnabled: state.shortcutsEnabled,
+          confettiEnabled: state.confettiEnabled,
+          shakeEnabled: state.shakeEnabled
+        }));
+      } catch (e) {}
+    }
+
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(LS_PREFS);
+        if (raw) {
+          const p = JSON.parse(raw);
+          Object.keys(p).forEach(k => { if (k in state) state[k] = p[k]; });
+        }
+      } catch (e) {}
+      applyFontScale();
+    }
+
+    function toggleFeature(key) {
+      state[key] = !state[key];
+      playSound('click');
+      savePrefs();
+      renderSettingsUI();
+      applyLiveFeatureUI();
+    }
+
+    const DECK_PRESETS = {
+      chill:    { oddsPoints: 85, oddsBomb: 7,  oddsNuclear: 0,  oddsRare: 8 },
+      balanced: { oddsPoints: 75, oddsBomb: 12, oddsNuclear: 3,  oddsRare: 10 },
+      spicy:    { oddsPoints: 58, oddsBomb: 22, oddsNuclear: 6,  oddsRare: 14 },
+      chaos:    { oddsPoints: 40, oddsBomb: 30, oddsNuclear: 12, oddsRare: 18 }
+    };
+
+    function applyDeckPreset(name) {
+      const p = DECK_PRESETS[name];
+      if (!p) return;
+      state.oddsPoints = p.oddsPoints;
+      state.oddsBomb = p.oddsBomb;
+      state.oddsNuclear = p.oddsNuclear;
+      state.oddsRare = p.oddsRare;
+      savePrefs();
+      updateDeckOddsUI();
+      playSound('click');
+    }
+
+    function setDeckWeight(key, val) {
+      state[key] = Math.max(0, parseInt(val, 10) || 0);
+      savePrefs();
+      updateDeckOddsUI();
+    }
+
+    function getEffectiveOddsWeights() {
+      const pts = state.deckOddsEnabled ? state.oddsPoints : 75;
+      const bomb = state.deckOddsEnabled ? state.oddsBomb : 12;
+      const nuc = state.enableNuclear ? (state.deckOddsEnabled ? state.oddsNuclear : 3) : 0;
+      const rare = state.deckOddsEnabled ? state.oddsRare : 10;
+      return { pts, bomb, nuc, rare };
+    }
+
+    function updateDeckOddsUI() {
+      const sp = document.getElementById('odds-slider-points');
+      const sb = document.getElementById('odds-slider-bomb');
+      const sn = document.getElementById('odds-slider-nuclear');
+      const sr = document.getElementById('odds-slider-rare');
+      if (!sp || !sb || !sn || !sr) return;
+
+      sp.value = state.oddsPoints;
+      sb.value = state.oddsBomb;
+      sn.value = state.oddsNuclear;
+      sr.value = state.oddsRare;
+
+      const vp = document.getElementById('odds-val-points');
+      const vb = document.getElementById('odds-val-bomb');
+      const vn = document.getElementById('odds-val-nuclear');
+      const vr = document.getElementById('odds-val-rare');
+      if (vp) vp.textContent = state.oddsPoints;
+      if (vb) vb.textContent = state.oddsBomb;
+      if (vn) vn.textContent = state.enableNuclear ? state.oddsNuclear : 'OFF';
+      if (vr) vr.textContent = state.oddsRare;
+
+      sn.disabled = !state.enableNuclear;
+      const nWrap = document.getElementById('odds-nuclear-wrap');
+      if (nWrap) nWrap.classList.toggle('opacity-50', !state.enableNuclear);
+
+      const { pts, bomb, nuc, rare } = getEffectiveOddsWeights();
+      const total = pts + bomb + nuc + rare || 1;
+      const pPct = Math.round((pts / total) * 100);
+      const bPct = Math.round((bomb / total) * 100);
+      const nPct = Math.round((nuc / total) * 100);
+      const rPct = Math.max(0, 100 - pPct - bPct - nPct);
+
+      const sumEl = document.getElementById('odds-live-summary');
+      if (sumEl) {
+        sumEl.textContent = `Points ${pPct}% • Bomb ${bPct}% • Nuclear ${state.enableNuclear ? nPct + '%' : 'OFF'} • Rare ${rPct}%`;
+      }
+    }
+
+    function openHowTo() {
+      playSound('click');
+      openModal('modal-howto');
+    }
+
+    function updateHomeSummary() {
+      const tEl = document.getElementById('home-summary-teams');
+      const rEl = document.getElementById('home-summary-rounds');
+      const mEl = document.getElementById('home-summary-mode');
+      const qEl = document.getElementById('home-summary-qcount');
+      if (tEl) tEl.textContent = state.teamCount;
+      if (rEl) rEl.textContent = state.unlimited ? 'Unlimited' : state.rounds;
+      if (mEl) mEl.textContent = state.activityMode === 'mc' ? 'Multiple Choice' : 'Reading Mode';
+      const arr = state.activityMode === 'mc' ? state.questionsMC : state.questionsReading;
+      if (qEl) qEl.textContent = arr.length;
+    }
+
+    /* =========================================
+       8. QUESTION BANK MANAGER (MC & Reading + Images + CSV + Firebase)
+    ========================================= */
+    function loadQuestionsOnBoot() {
+      try {
+        const mc = JSON.parse(localStorage.getItem(LS_CUR_MC) || 'null');
+        state.questionsMC = Array.isArray(mc) && mc.length ? mc : [...SAMPLE_MC];
+      } catch (e) { state.questionsMC = [...SAMPLE_MC]; }
+      try {
+        const rd = JSON.parse(localStorage.getItem(LS_CUR_RD) || 'null');
+        state.questionsReading = Array.isArray(rd) && rd.length ? rd : [...SAMPLE_READING];
+      } catch (e) { state.questionsReading = [...SAMPLE_READING]; }
+      updateHomeSummary();
+    }
+
+    function persistQuestions() {
+      try {
+        localStorage.setItem(LS_CUR_MC, JSON.stringify(state.questionsMC));
+        localStorage.setItem(LS_CUR_RD, JSON.stringify(state.questionsReading));
+      } catch (e) {}
+      updateHomeSummary();
+    }
+
+    function getActiveArr() {
+      return state.managerTab === 'mc' ? state.questionsMC : state.questionsReading;
+    }
+
+    function openQuestionManager() {
+      playSound('click');
+      switchManagerTab(state.activityMode);
+      openModal('modal-questions');
+    }
+
+    function switchManagerTab(tab) {
+      state.managerTab = tab;
+      const tMc = document.getElementById('qm-tab-mc');
+      const tRd = document.getElementById('qm-tab-reading');
+      if (tMc) tMc.className = `comic-btn py-2.5 rounded-2xl font-extrabold text-sm sm:text-base ${tab === 'mc' ? 'bg-sky-300' : 'bg-white'}`;
+      if (tRd) tRd.className = `comic-btn py-2.5 rounded-2xl font-extrabold text-sm sm:text-base ${tab === 'reading' ? 'bg-emerald-300' : 'bg-white'}`;
+      const optsWrap = document.getElementById('form-mc-options-wrap');
+      if (optsWrap) optsWrap.classList.toggle('hidden', tab !== 'mc');
+      const qLabel = document.getElementById('form-q-label');
+      if (qLabel) qLabel.textContent = tab === 'mc' ? 'Question *' : 'Word / Phrase / Sentence *';
+      const listLabel = document.getElementById('q-list-mode-label');
+      if (listLabel) listLabel.textContent = tab === 'mc' ? 'Multiple Choice' : 'Reading Mode';
+      const bulkPrev = document.getElementById('bulk-import-preview');
+      if (bulkPrev) {
+        bulkPrev.textContent = tab === 'mc'
+          ? 'Format: Question, A, B, C, D, Correct (1-4 or A-D), Answer Note'
+          : 'Format: Word/Phrase/Sentence, Meaning/Note (optional)';
+      }
+      resetQuestionForm();
+      refreshSavedSetsDropdown();
+      renderQuestionList();
+    }
+
+    function handleImageUpload(evt, kind) {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        if (kind === 'a') state.uploadedAImg = e.target.result;
+        else state.uploadedQImg = e.target.result;
+        updateFormImgPreviews();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function updateFormImgPreviews() {
+      const qUrlEl = document.getElementById('form-q-img-url');
+      const aUrlEl = document.getElementById('form-a-img-url');
+      const qSrc = state.uploadedQImg || (qUrlEl ? qUrlEl.value.trim() : '');
+      const aSrc = state.uploadedAImg || (aUrlEl ? aUrlEl.value.trim() : '');
+      const qImg = document.getElementById('preview-q-img');
+      const aImg = document.getElementById('preview-a-img');
+      const qClr = document.getElementById('clear-q-img-btn');
+      const aClr = document.getElementById('clear-a-img-btn');
+      if (qImg) { qImg.src = qSrc || ''; qImg.classList.toggle('hidden', !qSrc); }
+      if (qClr) qClr.classList.toggle('hidden', !qSrc);
+      if (aImg) { aImg.src = aSrc || ''; aImg.classList.toggle('hidden', !aSrc); }
+      if (aClr) aClr.classList.toggle('hidden', !aSrc);
+    }
+
+    function clearFormImg(kind) {
+      if (kind === 'a') {
+        state.uploadedAImg = '';
+        const u = document.getElementById('form-a-img-url'); if (u) u.value = '';
+        const f = document.getElementById('form-a-img-file'); if (f) f.value = '';
+      } else {
+        state.uploadedQImg = '';
+        const u = document.getElementById('form-q-img-url'); if (u) u.value = '';
+        const f = document.getElementById('form-q-img-file'); if (f) f.value = '';
+      }
+      updateFormImgPreviews();
+    }
+
+    function saveQuestionFromForm(e) {
+      e.preventDefault();
+      const arr = getActiveArr();
+      const idx = parseInt(document.getElementById('edit-q-index').value, 10);
+      const text = document.getElementById('form-q-text').value.trim();
+      const answer = document.getElementById('form-q-answer').value.trim();
+      const image = state.uploadedQImg || document.getElementById('form-q-img-url').value.trim();
+      const answerImage = state.uploadedAImg || document.getElementById('form-a-img-url').value.trim();
+
+      let options = ['Correct', 'Incorrect'];
+      let correct = 0;
+
+      if (state.managerTab === 'mc') {
+        const rawOpts = [0, 1, 2, 3].map(i => document.getElementById(`form-opt-${i}`).value.trim()).filter(Boolean);
+        if (rawOpts.length < 2) {
+          showNotice('Need Choices', 'Please enter at least 2 multiple choice options.', '⚠️', [
+            { label: 'OK', cls: 'bg-amber-300', cb: () => openModal('modal-questions') }
+          ]);
+          return;
+        }
+        options = rawOpts;
+        const radio = parseInt(document.querySelector('input[name="correctChoice"]:checked')?.value || '0', 10);
+        correct = Math.min(radio, options.length - 1);
+      }
+
+      const item = { text, options, correct, answer: answer || (state.managerTab === 'mc' ? options[correct] : ''), image, answerImage };
+      if (idx >= 0) arr[idx] = item;
+      else arr.push(item);
+
+      persistQuestions();
+      resetQuestionForm();
+      renderQuestionList();
+      playSound('correct');
+    }
+
+    function resetQuestionForm() {
+      const form = document.getElementById('q-form');
+      if (form) form.reset();
+      const editIdx = document.getElementById('edit-q-index');
+      if (editIdx) editIdx.value = '-1';
+      const fTitle = document.getElementById('q-form-title');
+      if (fTitle) fTitle.textContent = state.managerTab === 'mc' ? '➕ Add New MC Question' : '➕ Add New Reading Item';
+      state.uploadedQImg = '';
+      state.uploadedAImg = '';
+      updateFormImgPreviews();
+    }
+
+    function editQuestion(idx) {
+      const q = getActiveArr()[idx];
+      if (!q) return;
+      document.getElementById('edit-q-index').value = idx;
+      document.getElementById('q-form-title').textContent = `✏️ Edit Item #${idx + 1}`;
+      document.getElementById('form-q-text').value = q.text;
+      document.getElementById('form-q-answer').value = q.answer || '';
+      document.getElementById('form-q-img-url').value = q.image && !q.image.startsWith('data:') ? q.image : '';
+      state.uploadedQImg = q.image && q.image.startsWith('data:') ? q.image : '';
+      document.getElementById('form-a-img-url').value = q.answerImage && !q.answerImage.startsWith('data:') ? q.answerImage : '';
+      state.uploadedAImg = q.answerImage && q.answerImage.startsWith('data:') ? q.answerImage : '';
+      updateFormImgPreviews();
+      if (state.managerTab === 'mc') {
+        [0, 1, 2, 3].forEach(i => { document.getElementById(`form-opt-${i}`).value = q.options[i] || ''; });
+        const r = document.querySelector(`input[name="correctChoice"][value="${q.correct || 0}"]`);
+        if (r) r.checked = true;
+      }
+      const mq = document.getElementById('modal-questions');
+      if (mq) mq.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function deleteQuestion(idx) {
+      showNotice('Delete Item?', 'Remove this item from the list?', '🗑️', [
+        { label: 'Cancel', cls: 'bg-zinc-200', cb: () => openModal('modal-questions') },
+        { label: 'Delete', cls: 'bg-rose-400', cb: () => { getActiveArr().splice(idx, 1); persistQuestions(); renderQuestionList(); openModal('modal-questions'); } }
+      ]);
+    }
+
+    function renderQuestionList() {
+      const arr = getActiveArr();
+      const countEl = document.getElementById('q-list-count');
+      if (countEl) countEl.textContent = arr.length;
+      const wrap = document.getElementById('q-list-container');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      if (!arr.length) {
+        wrap.innerHTML = '<div class="text-center text-zinc-500 font-bold py-4">No items yet.</div>';
+        return;
+      }
+      arr.forEach((q, idx) => {
+        const div = document.createElement('div');
+        div.className = 'flex items-center justify-between gap-2 bg-white border-2 border-zinc-900 rounded-xl px-3 py-2';
+        const badges = `${q.image ? ' 🖼️Q' : ''}${q.answerImage ? ' 🖼️A' : ''}`;
+        div.innerHTML = `
+          <div class="truncate flex-1 font-bold text-sm">
+            <span class="text-zinc-500 mr-1">#${idx + 1}</span> ${escapeHtml(q.text)} <span class="text-xs">${badges}</span>
+          </div>
+          <div class="flex gap-1.5 shrink-0">
+            <button type="button" onclick="editQuestion(${idx})" class="comic-btn bg-amber-200 px-2.5 py-1 rounded-lg text-xs font-bold">Edit</button>
+            <button type="button" onclick="deleteQuestion(${idx})" class="comic-btn bg-rose-200 px-2.5 py-1 rounded-lg text-xs font-bold">Del</button>
+          </div>`;
+        wrap.appendChild(div);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+    }
+
+    function resetToSampleQuestions() {
+      if (state.managerTab === 'mc') state.questionsMC = [...SAMPLE_MC];
+      else state.questionsReading = [...SAMPLE_READING];
+      persistQuestions();
+      renderQuestionList();
+      playSound('click');
+    }
+
+    function getSavedSets() {
+      try { return JSON.parse(localStorage.getItem(state.managerTab === 'mc' ? LS_SETS_MC : LS_SETS_RD) || '{}'); }
+      catch (e) { return {}; }
+    }
+
+    function refreshSavedSetsDropdown() {
+      const sel = document.getElementById('saved-sets-select');
+      if (!sel) return;
+      const sets = getSavedSets();
+      sel.innerHTML = `<option value="">-- Local ${state.managerTab === 'mc' ? 'MC' : 'Reading'} Sets --</option>`;
+      Object.keys(sets).forEach(name => {
+        const o = document.createElement('option');
+        o.value = name;
+        o.textContent = `${name} (${sets[name].length})`;
+        sel.appendChild(o);
+      });
+    }
+
+    function saveCurrentSet() {
+      const name = document.getElementById('set-name-input').value.trim();
+      if (!name) {
+        showNotice('Name Needed', 'Enter a set name first.', '⚠️', [{ label: 'OK', cls: 'bg-amber-300', cb: () => openModal('modal-questions') }]);
+        return;
+      }
+      const sets = getSavedSets();
+      sets[name] = [...getActiveArr()];
+      try {
+        localStorage.setItem(state.managerTab === 'mc' ? LS_SETS_MC : LS_SETS_RD, JSON.stringify(sets));
+      } catch (e) {}
+      refreshSavedSetsDropdown();
+      document.getElementById('set-name-input').value = '';
+      showNotice('Saved!', `Set "<b>${escapeHtml(name)}</b>" saved locally.`, '💾', [{ label: 'OK', cls: 'bg-lime-400', cb: () => openModal('modal-questions') }]);
+    }
+
+    function loadSelectedSet() {
+      const name = document.getElementById('saved-sets-select').value;
+      const sets = getSavedSets();
+      if (!name || !sets[name]) return;
+      if (state.managerTab === 'mc') state.questionsMC = [...sets[name]];
+      else state.questionsReading = [...sets[name]];
+      persistQuestions();
+      renderQuestionList();
+      playSound('correct');
+    }
+
+    function deleteSelectedSet() {
+      const name = document.getElementById('saved-sets-select').value;
+      if (!name) return;
+      const sets = getSavedSets();
+      delete sets[name];
+      try {
+        localStorage.setItem(state.managerTab === 'mc' ? LS_SETS_MC : LS_SETS_RD, JSON.stringify(sets));
+      } catch (e) {}
+      refreshSavedSetsDropdown();
+      playSound('click');
+    }
+
+    function exportQuestionsJSON() {
+      const blob = new Blob([JSON.stringify(getActiveArr(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `exploding_kittens_${state.managerTab}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importQuestionsJSON(evt) {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (Array.isArray(data) && data.length) {
+            if (state.managerTab === 'mc') state.questionsMC = data;
+            else state.questionsReading = data;
+            persistQuestions();
+            renderQuestionList();
+            playSound('correct');
+          }
+        } catch (err) {
+          showNotice('Invalid JSON', 'Could not parse that file.', '⚠️', [{ label: 'OK', cls: 'bg-amber-300', cb: () => openModal('modal-questions') }]);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /* CSV / Excel Bulk Import */
+    function parseDelimitedLine(line, delim) {
+      const res = [];
+      let cur = '', inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+          else inQ = !inQ;
+        } else if (ch === delim && !inQ) {
+          res.push(cur.trim()); cur = '';
+        } else cur += ch;
+      }
+      res.push(cur.trim());
+      return res;
+    }
+
+    function parseBulkRows(raw) {
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const out = [];
+      for (const line of lines) {
+        const cols = parseDelimitedLine(line, line.includes('\t') ? '\t' : ',');
+        if (!cols[0]) continue;
+        if (state.managerTab === 'reading') {
+          out.push({ text: cols[0], options: ['Correct', 'Incorrect'], correct: 0, answer: cols[1] || '', image: '', answerImage: '' });
+        } else if (cols.length >= 3) {
+          const opts = [cols[1], cols[2], cols[3], cols[4]].filter(Boolean);
+          if (opts.length < 2) continue;
+          let corr = 0;
+          const cRaw = (cols[5] || '1').toString().trim().toUpperCase();
+          if (['A', 'B', 'C', 'D'].includes(cRaw)) corr = cRaw.charCodeAt(0) - 65;
+          else if (!isNaN(parseInt(cRaw, 10))) corr = Math.max(0, Math.min(opts.length - 1, parseInt(cRaw, 10) - 1));
+          out.push({ text: cols[0], options: opts, correct: Math.min(corr, opts.length - 1), answer: cols[6] || opts[Math.min(corr, opts.length - 1)], image: '', answerImage: '' });
+        }
+      }
+      return out;
+    }
+
+    function previewBulkImport() {
+      const items = parseBulkRows(document.getElementById('bulk-import-text').value);
+      document.getElementById('bulk-import-preview').textContent = items.length
+        ? `✅ Ready to import ${items.length} item(s)!`
+        : (state.managerTab === 'mc' ? 'Format: Question, A, B, C, D, Correct (1-4 or A-D), Answer Note' : 'Format: Word/Phrase/Sentence, Meaning/Note (optional)');
+    }
+
+    function handleCSVFileUpload(evt) {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        document.getElementById('bulk-import-text').value = e.target.result || '';
+        previewBulkImport();
+      };
+      reader.readAsText(file);
+    }
+
+    function applyBulkImport() {
+      const items = parseBulkRows(document.getElementById('bulk-import-text').value);
+      if (!items.length) {
+        showNotice('No Rows', 'Paste valid CSV/Excel rows first.', '⚠️', [{ label: 'OK', cls: 'bg-amber-300', cb: () => openModal('modal-questions') }]);
+        return;
+      }
+      getActiveArr().push(...items);
+      persistQuestions();
+      renderQuestionList();
+      document.getElementById('bulk-import-text').value = '';
+      previewBulkImport();
+      playSound('correct');
+    }
+
+    function downloadSampleCSV() {
+      const txt = state.managerTab === 'mc'
+        ? 'What is 5 + 5?,8,9,10,11,3,Ten\nCapital of Japan?,Osaka,Tokyo,Kyoto,Nara,B,Tokyo'
+        : 'Photosynthesis,How plants make food from sunlight\nCurious,Eager to learn';
+      const blob = new Blob([txt], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sample_${state.managerTab}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    /* Firebase Cloud Save / Load */
+    async function saveSetToFirebase() {
+      if (!fbDb) {
+        showNotice('Cloud Offline', 'Firebase is not available right now. Use Local Save instead.', '☁️', [{ label: 'OK', cls: 'bg-amber-300', cb: () => openModal('modal-questions') }]);
+        return;
+      }
+      const name = document.getElementById('set-name-input').value.trim();
+      if (!name) {
+        showNotice('Name Needed', 'Type a set name before saving to Firebase Cloud.', '⚠️', [{ label: 'OK', cls: 'bg-amber-300', cb: () => openModal('modal-questions') }]);
+        return;
+      }
+      try {
+        updateFirebaseBadge('saving');
+        await fbDb.collection('ek_sets').add({
+          name,
+          mode: state.managerTab,
+          items: getActiveArr(),
+          updatedAt: Date.now()
+        });
+        updateFirebaseBadge('saved');
+        document.getElementById('set-name-input').value = '';
+        playSound('correct');
+        showNotice('Saved to Cloud!', `Set "<b>${escapeHtml(name)}</b>" saved to Firebase.`, '☁️', [{ label: 'OK', cls: 'bg-lime-400', cb: () => openModal('modal-questions') }]);
+      } catch (err) {
+        updateFirebaseBadge('offline');
+        showNotice('Save Failed', 'Could not save to Firestore. Check Firestore rules.', '⚠️', [{ label: 'OK', cls: 'bg-rose-300', cb: () => openModal('modal-questions') }]);
+      }
+    }
+
+    async function openCloudSetsPicker() {
+      if (!fbDb) {
+        showNotice('Cloud Offline', 'Firebase is not available right now.', '☁️', [{ label: 'OK', cls: 'bg-amber-300', cb: () => openModal('modal-questions') }]);
+        return;
+      }
+      openModal('modal-cloud-sets');
+      const listEl = document.getElementById('cloud-sets-list');
+      listEl.innerHTML = '<div class="text-center font-bold text-zinc-500 py-4">Loading from Firebase...</div>';
+      try {
+        const snap = await fbDb.collection('ek_sets').where('mode', '==', state.managerTab).get();
+        if (snap.empty) {
+          listEl.innerHTML = `<div class="text-center font-bold text-zinc-500 py-4">No ${state.managerTab === 'mc' ? 'Multiple Choice' : 'Reading'} sets in cloud yet.</div>`;
+          return;
+        }
+        listEl.innerHTML = '';
+        snap.forEach(doc => {
+          const d = doc.data();
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 bg-white border-2 border-zinc-900 rounded-xl px-3 py-2';
+          const info = document.createElement('div');
+          info.className = 'font-bold text-sm truncate flex-1';
+          info.textContent = `${d.name} (${(d.items || []).length})`;
+          const loadBtn = document.createElement('button');
+          loadBtn.type = 'button';
+          loadBtn.className = 'comic-btn bg-amber-300 px-3 py-1 rounded-lg text-xs font-bold';
+          loadBtn.textContent = 'Load';
+          loadBtn.onclick = () => {
+            if (state.managerTab === 'mc') state.questionsMC = [...(d.items || [])];
+            else state.questionsReading = [...(d.items || [])];
+            persistQuestions();
+            renderQuestionList();
+            playSound('correct');
+            openModal('modal-questions');
+          };
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'comic-btn bg-rose-300 px-2.5 py-1 rounded-lg text-xs font-bold';
+          delBtn.textContent = '🗑';
+          delBtn.onclick = async () => {
+            try { await fbDb.collection('ek_sets').doc(doc.id).delete(); openCloudSetsPicker(); } catch (e) {}
+          };
+          row.appendChild(info);
+          row.appendChild(loadBtn);
+          row.appendChild(delBtn);
+          listEl.appendChild(row);
+        });
+      } catch (err) {
+        listEl.innerHTML = '<div class="text-center font-bold text-rose-600 py-4">Could not load cloud sets.</div>';
+      }
+    }
+
+    /* =========================================
+       9. GAMEPLAY: GRID, SCOREBOARD, QUESTION
+    ========================================= */
+    function shuffleArray(a) {
+      const arr = [...a];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function buildQuestionDeck(pool) {
+      const indices = pool.map((_, i) => i);
+      return state.shuffleQuestions ? shuffleArray(indices) : indices.reverse();
+    }
+
+    function startGame() {
+      const activePool = state.activityMode === 'mc' ? state.questionsMC : state.questionsReading;
+      if (!activePool.length) {
+        showNotice('No Items!', 'Please add at least 1 item in Questions before playing.', '📚', [
+          { label: 'Open Questions', cls: 'bg-sky-300', cb: openQuestionManager }
+        ]);
+        return;
+      }
+      playSound('bank');
+      state.teams.forEach(t => (t.score = 0));
+      state.currentRound = 1;
+      state.activeTeamIdx = 0;
+      state.usedLetters.clear();
+      state.questionDeckIndices = buildQuestionDeck(activePool);
+      renderScoreboard();
+      renderLetterGrid();
+      updateRoundBadge();
+      applyLiveFeatureUI();
+      showView('view-grid');
+    }
+
+    function renderScoreboard() {
+      const wrap = document.getElementById('scoreboard');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      state.teams.forEach((t, i) => {
+        const active = i === state.activeTeamIdx;
+        const card = document.createElement('div');
+        card.className = `${t.color} border-3 border-zinc-900 rounded-2xl p-2.5 flex flex-col items-center gap-1 shadow-[0_4px_0_#18181b] ${active ? 'ring-4 ring-amber-400 scale-[1.03]' : ''}`;
+        card.innerHTML = `
+          <div class="font-extrabold text-sm truncate w-full text-center">${escapeHtml(t.name)}</div>
+          <div class="font-display text-3xl leading-none">${t.score}</div>
+          <div class="flex gap-1 mt-1">
+            <button type="button" onclick="adjustScore(${i}, -5)" class="bg-white/90 border-2 border-zinc-900 rounded px-1.5 py-0.5 text-[10px] font-extrabold hover:bg-rose-200">-5</button>
+            <button type="button" onclick="adjustScore(${i}, -1)" class="bg-white/90 border-2 border-zinc-900 rounded px-1.5 py-0.5 text-[10px] font-extrabold hover:bg-rose-200">-1</button>
+            <button type="button" onclick="adjustScore(${i}, 1)" class="bg-white/90 border-2 border-zinc-900 rounded px-1.5 py-0.5 text-[10px] font-extrabold hover:bg-lime-200">+1</button>
+            <button type="button" onclick="adjustScore(${i}, 5)" class="bg-white/90 border-2 border-zinc-900 rounded px-1.5 py-0.5 text-[10px] font-extrabold hover:bg-lime-200">+5</button>
+          </div>`;
+        wrap.appendChild(card);
+      });
+      const actEl = document.getElementById('grid-active-team');
+      if (actEl) actEl.textContent = state.teams[state.activeTeamIdx]?.name || 'Team 1';
+    }
+
+    function adjustScore(idx, delta) {
+      if (!state.teams[idx]) return;
+      state.teams[idx].score += delta;
+      playSound('click');
+      renderScoreboard();
+    }
+
+    function renderLetterGrid() {
+      const grid = document.getElementById('letter-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+      LETTERS.forEach(letter => {
+        const used = state.usedLetters.has(letter);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.disabled = used;
+        btn.className = `comic-btn h-14 sm:h-16 rounded-2xl font-display text-2xl sm:text-3xl ${used ? 'bg-zinc-200 text-zinc-400' : 'bg-amber-200 hover:bg-amber-300 text-zinc-900'}`;
+        btn.textContent = letter;
+        btn.onclick = () => pickLetter(letter);
+        grid.appendChild(btn);
+      });
+    }
+
+    function updateRoundBadge() {
+      const el = document.getElementById('round-badge');
+      if (el) {
+        el.textContent = state.unlimited
+          ? `Round ${state.currentRound} (∞)`
+          : `Round ${state.currentRound} / ${state.rounds}`;
+      }
+    }
+
+    function pickLetter(letter) {
+      playSound('click');
+      state.usedLetters.add(letter);
+      if (state.usedLetters.size === 26) state.usedLetters.clear();
+
+      const activePool = state.activityMode === 'mc' ? state.questionsMC : state.questionsReading;
+      if (!state.questionDeckIndices.length) state.questionDeckIndices = buildQuestionDeck(activePool);
+      const qIdx = state.questionDeckIndices.pop();
+      state.currentQuestion = activePool[qIdx] || activePool[0];
+
+      document.getElementById('q-letter-badge').textContent = letter;
+      document.getElementById('q-team-label').textContent = state.teams[state.activeTeamIdx].name;
+      document.getElementById('q-mode-pill').textContent = state.activityMode === 'mc' ? 'Multiple Choice' : 'Reading Mode';
+      document.getElementById('q-text').textContent = state.currentQuestion.text;
+
+      const qImg = document.getElementById('q-image');
+      if (state.currentQuestion.image) { qImg.src = state.currentQuestion.image; qImg.classList.remove('hidden'); }
+      else qImg.classList.add('hidden');
+
+      document.getElementById('q-feedback').classList.add('hidden');
+      document.getElementById('q-mc-answer-image').classList.add('hidden');
+      resetTimer();
+      applyLiveFeatureUI();
+
+      if (state.activityMode === 'mc') {
+        document.getElementById('q-mc-container').classList.remove('hidden');
+        document.getElementById('q-reading-container').classList.add('hidden');
+        const wrap = document.getElementById('q-mc-container');
+        wrap.innerHTML = '';
+
+        const indexedOpts = state.currentQuestion.options.map((text, origIdx) => ({
+          text,
+          isCorrect: origIdx === state.currentQuestion.correct
+        }));
+        const displayOpts = state.shuffleAnswers ? shuffleArray(indexedOpts) : indexedOpts;
+        state.currentCorrectIndex = displayOpts.findIndex(o => o.isCorrect);
+
+        displayOpts.forEach((optObj, i) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'comic-btn bg-white p-4 rounded-2xl font-extrabold text-lg sm:text-xl text-left flex items-center gap-3';
+          b.innerHTML = `<span class="bg-amber-300 border-2 border-zinc-900 rounded-lg w-8 h-8 flex items-center justify-center shrink-0">${'ABCD'[i]}</span><span>${escapeHtml(optObj.text)}</span>`;
+          b.onclick = () => checkMCAnswer(i, b, displayOpts);
+          wrap.appendChild(b);
+        });
+      } else {
+        document.getElementById('q-mc-container').classList.add('hidden');
+        document.getElementById('q-reading-container').classList.remove('hidden');
+        document.getElementById('q-answer-reveal').classList.add('hidden');
+        document.getElementById('q-answer-text').textContent = state.currentQuestion.answer || '';
+        const aImg = document.getElementById('q-answer-image');
+        if (state.currentQuestion.answerImage) { aImg.src = state.currentQuestion.answerImage; aImg.classList.remove('hidden'); }
+        else aImg.classList.add('hidden');
+      }
+
+      showView('view-question');
+    }
+
+    function toggleReadingAnswer() {
+      const el = document.getElementById('q-answer-reveal');
+      if (el) el.classList.toggle('hidden');
+      playSound('click');
+    }
+
+    function checkMCAnswer(chosenIdx, btnEl, displayOpts) {
+      stopTimer();
+      document.querySelectorAll('#q-mc-container button').forEach(b => (b.disabled = true));
+      const isCorrect = chosenIdx === state.currentCorrectIndex;
+      const fb = document.getElementById('q-feedback');
+      const fbText = document.getElementById('q-feedback-text');
+      const fbBtn = document.getElementById('q-feedback-btn');
+      const ansImg = document.getElementById('q-mc-answer-image');
+
+      if (state.currentQuestion.answerImage) { ansImg.src = state.currentQuestion.answerImage; ansImg.classList.remove('hidden'); }
+      else ansImg.classList.add('hidden');
+
+      if (isCorrect) {
+        btnEl.classList.replace('bg-white', 'bg-emerald-400');
+        playSound('correct');
+        launchConfetti(45);
+        fb.className = 'rounded-2xl border-3 border-zinc-900 p-4 text-center flex flex-col items-center gap-3 bg-emerald-100';
+        fbText.textContent = '🎉 Correct! Time to play the Card Game!';
+        fbBtn.textContent = '🃏 Play Reward Game →';
+        fbBtn.onclick = openRewardGame;
+      } else {
+        btnEl.classList.replace('bg-white', 'bg-rose-400');
+        playSound('wrong');
+        const correctOptText = (displayOpts && displayOpts[state.currentCorrectIndex])
+          ? displayOpts[state.currentCorrectIndex].text
+          : state.currentQuestion.options[state.currentQuestion.correct];
+        fb.className = 'rounded-2xl border-3 border-zinc-900 p-4 text-center flex flex-col items-center gap-3 bg-rose-100';
+        fbText.textContent = `❌ Oops! Correct answer: ${correctOptText}`;
+        fbBtn.textContent = 'Next Team →';
+        fbBtn.onclick = nextTurn;
+      }
+      fb.classList.remove('hidden');
+    }
+
+    function handleQuestionResult(isCorrect) {
+      stopTimer();
+      if (isCorrect) {
+        playSound('correct');
+        launchConfetti(45);
+        openRewardGame();
+      } else {
+        playSound('wrong');
+        nextTurn();
+      }
+    }
+
+    /* =========================================
+       10. REWARD CARD GAME
+    ========================================= */
+    function renderCardFace(key, title, bgHex, emoji, cardName) {
+      const box = document.getElementById('reward-card-svg');
+      if (!box) return;
+      const isDark = ['#27272a', '#7f1d1d', '#991b1b', '#c2410c'].includes(bgHex);
+      box.style.background = bgHex || '#ffffff';
+      box.style.color = isDark ? '#ffffff' : '#18181b';
+      const topLabel = cardName || title || '';
+      box.innerHTML = `
+        <div class="w-full flex items-center justify-between text-[10px] sm:text-xs font-extrabold px-1">
+          <span>${emoji || ''}</span>
+          <span class="uppercase tracking-wider opacity-90 text-center leading-tight">${escapeHtml(topLabel)}</span>
+          <span>${emoji || ''}</span>
+        </div>
+        <div class="w-36 h-36 sm:w-40 sm:h-40 flex items-center justify-center my-1">
+          ${getCardSVG(key)}
+        </div>
+        <div class="font-display text-2xl sm:text-3xl leading-none pb-1">${title}</div>`;
+    }
+
+    function pickWeightedCard() {
+      const { pts, bomb, nuc, rare } = getEffectiveOddsWeights();
+      const pointCards = CARD_DECK_TYPES.filter(c => c.type === 'pts');
+      const basePtsTotal = pointCards.reduce((s, c) => s + c.weight, 0) || 1;
+
+      const pool = [];
+      if (pts > 0) {
+        pointCards.forEach(c => {
+          pool.push({ ...c, w: pts * (c.weight / basePtsTotal) });
+        });
+      }
+      const bombCard = CARD_DECK_TYPES.find(c => c.type === 'bomb');
+      if (bomb > 0 && bombCard) pool.push({ ...bombCard, w: bomb });
+
+      const nucCard = CARD_DECK_TYPES.find(c => c.type === 'nuclear');
+      if (state.enableNuclear && nuc > 0 && nucCard) pool.push({ ...nucCard, w: nuc });
+
+      const rareCard = CARD_DECK_TYPES.find(c => c.type === 'rare');
+      if (rare > 0 && rareCard) pool.push({ ...rareCard, w: rare });
+
+      if (!pool.length) return pointCards[0];
+
+      const total = pool.reduce((s, c) => s + c.w, 0);
+      let r = Math.random() * total;
+      for (const c of pool) {
+        r -= c.w;
+        if (r <= 0) return c;
+      }
+      return pool[0];
+    }
+
+    function renderTurnHistory() {
+      const list = document.getElementById('reward-history-list');
+      if (!list) return;
+      if (!state.turnHistory.length) {
+        list.innerHTML = '<span class="text-xs font-bold text-zinc-400">No cards drawn yet</span>';
+        return;
+      }
+      list.innerHTML = state.turnHistory.map(h => {
+        const cls = h.type === 'pts' ? 'bg-lime-200 text-zinc-900'
+          : h.type === 'bomb' ? 'bg-zinc-800 text-white'
+          : h.type === 'nuclear' ? 'bg-red-700 text-white'
+          : 'bg-purple-300 text-zinc-900';
+        return `<span class="history-chip ${cls}">${h.emoji} ${h.name || h.badge}</span>`;
+      }).join('');
+    }
+
+    function openRewardGame() {
+      state.turnPoints = 0;
+      state.turnHistory = [];
+      state.isDrawing = false;
+      document.getElementById('reward-team-name').textContent = state.teams[state.activeTeamIdx].name;
+      document.getElementById('reward-turn-points').textContent = '0';
+      document.getElementById('btn-bank-points').disabled = true;
+      document.getElementById('btn-draw-card').disabled = false;
+      document.getElementById('btn-draw-card').textContent = '🃏 DRAW CARD';
+      document.getElementById('reward-card-inner').classList.remove('is-flipped');
+      renderTurnHistory();
+      applyLiveFeatureUI();
+      showView('view-reward');
+    }
+
+    function drawCard() {
+      if (state.isDrawing) return;
+      state.isDrawing = true;
+      playSound('click');
+
+      const inner = document.getElementById('reward-card-inner');
+      inner.classList.remove('is-flipped');
+
+      const card = pickWeightedCard();
+
+      setTimeout(() => {
+        if (card.type === 'rare') {
+          state.isDrawing = false;
+          state.turnHistory.push(card);
+          renderTurnHistory();
+          renderCardFace('rare', 'RARE CARD!', '#ede9fe', '✨', 'RARE CARD!');
+          inner.classList.add('is-flipped');
+          setTimeout(() => openModal('modal-rare'), 300);
+          return;
+        }
+
+        renderCardFace(card.key, card.label, card.bg, card.emoji, card.name);
+        inner.classList.add('is-flipped');
+
+        setTimeout(() => {
+          state.isDrawing = false;
+          state.turnHistory.push(card);
+          renderTurnHistory();
+
+          if (card.type === 'pts') {
+            state.turnPoints += card.val;
+            document.getElementById('reward-turn-points').textContent = state.turnPoints;
+            document.getElementById('btn-bank-points').disabled = false;
+            document.getElementById('btn-draw-card').textContent = '🃏 DRAW AGAIN';
+            playSound('correct');
+          } else if (card.type === 'bomb') {
+            state.turnPoints = 0;
+            document.getElementById('reward-turn-points').textContent = '0';
+            document.getElementById('btn-bank-points').disabled = true;
+            playSound('bomb');
+            triggerShake();
+            setTimeout(() => {
+              showNotice('💥 BOOM! BOMB!', 'You drew a <b>BOMB!</b> Turn points are reset to 0 and your turn is over.', '💣', [
+                { label: 'Next Team →', cls: 'bg-amber-300', cb: () => { closeModal(); nextTurn(); } }
+              ]);
+            }, 500);
+          } else if (card.type === 'nuclear') {
+            state.turnPoints = 0;
+            state.teams.forEach(t => (t.score = 0));
+            renderScoreboard();
+            playSound('bomb');
+            triggerShake();
+            setTimeout(() => {
+              showNotice('☢️ NUCLEAR! KABOOM!', '<b>ALL teams lose ALL points!</b> Every scoreboard is reset to 0.', '🔥', [
+                { label: 'Next Team →', cls: 'bg-rose-400 text-white', cb: () => { closeModal(); nextTurn(); } }
+              ]);
+            }, 500);
+          }
+        }, 480);
+      }, 150);
+    }
+
+    function takeRareSafePoints() {
+      closeModal();
+      state.turnPoints += 5;
+      document.getElementById('reward-turn-points').textContent = state.turnPoints;
+      document.getElementById('btn-bank-points').disabled = false;
+      playSound('bank');
+      launchConfetti(40);
+      renderCardFace('pts5', '+5 SAFE!', '#dcfce7', '🥑', 'AVOCADO CAT (+5)');
+      document.getElementById('reward-card-inner').classList.add('is-flipped');
+    }
+
+    function revealRareCard() {
+      closeModal();
+      const outcome = RARE_OUTCOMES[Math.floor(Math.random() * RARE_OUTCOMES.length)];
+      renderCardFace(outcome.key, outcome.title, outcome.bg, outcome.emoji, outcome.name);
+      document.getElementById('reward-card-inner').classList.add('is-flipped');
+
+      if (outcome.kind === 'lose') {
+        setTimeout(() => {
+          playSound('bomb');
+          triggerShake();
+          state.teams[state.activeTeamIdx].score = 0;
+          state.turnPoints = 0;
+          renderScoreboard();
+          showNotice('💀 LOSE ALL POINTS!', `Oh no! Only <b>${escapeHtml(state.teams[state.activeTeamIdx].name)}</b> loses all their points!`, '🙀', [
+            { label: 'Next Team →', cls: 'bg-rose-400 text-white', cb: () => { closeModal(); nextTurn(); } }
+          ]);
+        }, 620);
+      } else {
+        setTimeout(() => {
+          const list = document.getElementById('swap-teams-list');
+          if (!list) return;
+          list.innerHTML = '';
+          state.teams.forEach((t, i) => {
+            if (i === state.activeTeamIdx) return;
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `comic-btn ${t.color} py-2.5 px-4 rounded-xl font-extrabold text-base flex items-center justify-between`;
+            b.innerHTML = `<span>${escapeHtml(t.name)}</span><span>${t.score} pts</span>`;
+            b.onclick = () => {
+              const tmp = state.teams[state.activeTeamIdx].score;
+              state.teams[state.activeTeamIdx].score = t.score;
+              t.score = tmp;
+              renderScoreboard();
+              playSound('bank');
+              closeModal();
+              nextTurn();
+            };
+            list.appendChild(b);
+          });
+          openModal('modal-swap');
+        }, 620);
+      }
+    }
+
+    function bankPoints() {
+      if (state.turnPoints <= 0) return;
+      const team = state.teams[state.activeTeamIdx];
+      team.score += state.turnPoints;
+      playSound('bank');
+      launchConfetti(60);
+      renderScoreboard();
+      showNotice('💰 Points Saved!', `<b>${escapeHtml(team.name)}</b> keeps <b>+${state.turnPoints} points</b>!`, '🎉', [
+        { label: 'Next Team →', cls: 'bg-lime-400', cb: () => { closeModal(); nextTurn(); } }
+      ]);
+    }
+
+    function nextTurn() {
+      state.activeTeamIdx++;
+      if (state.activeTeamIdx >= state.teams.length) {
+        state.activeTeamIdx = 0;
+        state.currentRound++;
+        if (!state.unlimited && state.currentRound > state.rounds) {
+          endGameNow();
+          return;
+        }
+      }
+      renderScoreboard();
+      renderLetterGrid();
+      updateRoundBadge();
+      showView('view-grid');
+    }
+
+    function endGameNow() {
+      stopTimer();
+      playSound('win');
+      launchConfetti(100);
+      const sorted = [...state.teams].sort((a, b) => b.score - a.score);
+      const html = sorted.map((t, i) => `<div class="flex justify-between font-extrabold py-1">${i === 0 ? '🏆' : `#${i + 1}`} ${escapeHtml(t.name)}<span>${t.score} pts</span></div>`).join('');
+      showNotice('GAME OVER!', `<div class="w-full text-left bg-amber-50 border-2 border-zinc-900 rounded-xl p-3">${html}</div>`, '🎊', [
+        { label: '🏠 Home', cls: 'bg-sky-300', cb: () => { closeModal(); goHome(); } },
+        { label: '🔄 Play Again', cls: 'bg-lime-400', cb: () => { closeModal(); startGame(); } }
+      ]);
+    }
+
+    /* =========================================
+       11. KEYBOARD SHORTCUTS & BOOTSTRAP
+    ========================================= */
+    document.addEventListener('keydown', e => {
+      if (!state.shortcutsEnabled) return;
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (['input', 'textarea', 'select'].includes(tag)) return;
+      const overlay = document.getElementById('modal-overlay');
+      if (overlay && !overlay.classList.contains('hidden')) return;
+
+      const qView = document.getElementById('view-question');
+      const rView = document.getElementById('view-reward');
+      const onQ = qView && !qView.classList.contains('hidden');
+      const onR = rView && !rView.classList.contains('hidden');
+
+      if (onR) {
+        if (e.code === 'Space') { e.preventDefault(); drawCard(); }
+        else if (e.key.toLowerCase() === 'r') bankPoints();
+      } else if (onQ) {
+        if (e.key.toLowerCase() === 't' && state.timerEnabled) toggleTimer();
+        else if (e.key === 'Enter' && state.activityMode === 'reading') toggleReadingAnswer();
+        else if (['1', '2', '3', '4'].includes(e.key) && state.activityMode === 'mc') {
+          const btns = document.querySelectorAll('#q-mc-container button');
+          const b = btns[parseInt(e.key, 10) - 1];
+          if (b && !b.disabled) b.click();
+        }
+      }
+    });
+
+    window.addEventListener('resize', resizeCanvases);
+    window.addEventListener('DOMContentLoaded', () => {
+      resizeCanvases();
+      loadPrefs();
+      initTeams(4);
+      loadQuestionsOnBoot();
+      initParticles(state.theme);
+      animateParticles();
+      initFirebaseSafe();
+      applyLiveFeatureUI();
+    });
+  </script>
+</body>
+</html>
